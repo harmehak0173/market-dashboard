@@ -2860,8 +2860,10 @@ def session_now() -> str:
 @app.get("/api/quotes")
 @crit
 def quotes(symbols: str = "", more: str = "", focus: str = ""):
-    """Real-time prices (IEX trades) and the change since the previous official close. `focus` is streamed first
-    (the open stock page), then `symbols` (index tiles, watchlist), then `more`; at most 30 are streamed."""
+    """Latest prices and the change since the previous official close. Each price is the newest trade among IEX in real
+    time (src "stream"/"snapshot"), every US exchange ~15 minutes late ("sip") and the overnight session ~15 minutes late
+    ("overnight"; 8 pm - 4 am ET). `focus` is streamed first (the open stock page), then `symbols` (index tiles,
+    watchlist), then `more`; at most 30 are streamed."""
     def parse(x):
         return [s.strip().upper() for s in x.split(",") if s.strip()][:80]
     f, a, b = parse(focus)[:3], parse(symbols), parse(more)

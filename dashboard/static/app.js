@@ -56,7 +56,7 @@ function statusLine() {
   const d = S.d; if (!d) return;
   const t = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'}).format(new Date(d.updated));
   const ses = LQ.session || (d.open ? 'open' : 'closed');
-  const px = lqLive() ? (ses === 'closed' ? 'last trades' : 'live prices (IEX)') : (d.open ? 'prices delayed ~15 min' : 'as of ' + dayLabel(d.last) + ' close');
+  const px = lqLive() ? pxWords(ses) : (d.open ? 'prices delayed ~15 min' : 'as of ' + dayLabel(d.last) + ' close');
   $('dot').className = 'dot' + (ses === 'open' ? ' open' : '');
   if (document.body.classList.contains('busy')) return;     // "Updating to 30 days…" stays until the new window is in
   $('status').textContent = `${SESSION_WORD[ses] || 'Market closed'} · ${px} · lists updated ${t} ET` + (S.updating ? ' · updating…' : '');

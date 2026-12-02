@@ -479,13 +479,15 @@ LQ.listeners.push(r => {
   liveCandle(q);
   const b = $('pxlive');
   if (b) {
-    const s = r.session, fresh = q.t && Date.now() - Date.parse(q.t) < 15 * 60e3;
-    b.textContent = s === 'open' ? (fresh ? 'Live' : 'Last trade ' + new Date(q.t).toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'}))
+    const s = r.session, fresh = q.t && Date.now() - Date.parse(q.t) < 15 * 60e3, night = q.src === 'overnight';
+    b.textContent = night ? 'Overnight · ' + hmNY(q.t)
+      : s === 'open' ? (fresh ? 'Live' : 'Last trade ' + hmNY(q.t))
       : s === 'pre' ? 'Pre-market' : s === 'post' ? 'After hours' : 'Closed';
-    b.className = 'livebadge ' + (s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
+    b.className = 'livebadge ' + (night ? 'ext' : s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
   }
   if (!document.body.classList.contains('busy'))            // "Updating to 30 days…" stays until the new window is in
-    $('status').textContent = `${SESSION_WORD[r.session] || ''} · live price (IEX, real time)` + (S.info ? ' · other numbers as of ' + dayLabel(S.info.last) + ', ~15 min delayed' : '');
+    $('status').textContent = `${SESSION_WORD[r.session] || ''} · price: ${SRC_WORD[q.src] || 'IEX, real time'}${q.t ? ', last trade ' + hmNY(q.t) + ' ET' : ''}`
+      + (S.info ? ' · other numbers as of ' + dayLabel(S.info.last) + ', ~15 min delayed' : '');
   drawQuote();                                             // market cap and P/E follow the live price
 });
 
@@ -523,7 +525,7 @@ $('insKind').innerHTML = INS_KIND.map(([k, l, t]) => `<button data-k="${k}" clas
 $('insKind').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.insKind = b.dataset.k;
   $('insKind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawInsider(); };
 async function loadInsider() {
-  try { S.insd = await api('/api/insiders/' + encodeURIComponent(SYM)); drawInsider(); }
+  try { S.insd = await api('/api/insiders/' + encodeURIComponent(SYM)); drawInsider(); if (S.hold) drawHolders(); }
   catch (e) { $('insSum').innerHTML = `<span class="err">Couldn't load insider filings: ${esc(e.message)}</span>`; }
 }
 function drawInsider() {
@@ -736,10 +738,54 @@ async function loadHolders() {
   catch (e) { $('holdSum').innerHTML = `<span class="err">Couldn't load holder data: ${esc(e.message)}</span>`; return; }
   drawHolders();
 }
+// Insiders' Form 4 trades (the Insider trades card's 2 years, S.insd), merged into the holder list on 2026-12-01: each
+// insider's latest transaction with its price per share, the average price of their open-market buys, and the insiders
+// Yahoo's list leaves out (often the directors who bought).
+const insKey = s => String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+const tDay = t => (/^\d{4}-\d\d-\d\d/.test(t.traded || '') ? t.traded : t.filed).slice(0, 10);
+const ROLE_WORD = {Dir: 'Director', '10%': '10% owner', Pres: 'President', COB: 'Chair'};
+function holdInsiders(d) {
+  const f4 = new Map();
+  for (const r of (S.insd && S.insd.rows) || []) {                  // newest filing first
+    const k = insKey(r.insider); let p = f4.get(k);
+    if (!p) f4.set(k, p = {last: r, buys: []});
+    if (r.side === 'buy' && r.price > 0 && r.qty > 0) p.buys.push(r);
+  }
+  for (const p of f4.values()) {
+    const q = p.buys.reduce((s, b) => s + b.qty, 0);
+    p.avg = q ? p.buys.reduce((s, b) => s + b.price * b.qty, 0) / q : null;
+  }
+  const seen = new Set();
+  const out = (d.insiders || []).map(r => {
+    const k = insKey(r.name), p = f4.get(k); seen.add(k);
+    const newer = p && (!r.date || tDay(p.last) >= r.date);         // Yahoo's "latest" skips tax withholding, so Form 4 is often newer
+    return Object.assign({kind: 'insider'}, r, {f4: p, trade: newer ? p.last : null, date: newer ? tDay(p.last) : r.date});
+  });
+  for (const [k, p] of f4) if (!seen.has(k) && p.last.owned > 0)
+    out.push({kind: 'insider', name: p.last.insider, role: String(p.last.title || 'Insider').split(/,\s*/).map(w => ROLE_WORD[w] || w).join(', '),
+              shares: p.last.owned, pct: d.shares_out ? p.last.owned / d.shares_out : null, f4: p, trade: p.last, date: tDay(p.last)});
+  return out;
+}
+function holdTrade(r) {
+  const t = r.trade;
+  if (!t) return `<span class="muted">${esc(r.last || '—')}</span>`;
+  const cls = t.side === 'buy' ? 'up' : t.side === 'sale' ? 'down' : 'muted', n = Math.round(t.qty || 0).toLocaleString();
+  return `<span class="${cls}">${esc(t.type)}</span> <span class="num">${t.price > 0 ? `${n} at ${money(t.price)}` : `${n} shares`}</span>`;
+}
+function holdBuy(r, px) {
+  const p = r.f4;
+  if (!p || p.avg == null) return `<td class="r col-buy" data-v="-1" data-tip-h="Bought at" data-tip="${esc(S.insd
+    ? 'No open-market purchases in the last 2 years of Form 4 filings. Most insiders get their shares from grants, awards or option exercises.'
+    : 'Loading their Form 4 filings…')}"><span class="faint">—</span></td>`;
+  const ch = px ? px / p.avg - 1 : null, nb = p.buys.length;
+  const list = p.buys.map(b => `${Math.round(b.qty).toLocaleString()} shares at ${money(b.price)} on ${dayYear(tDay(b))}`).join('; ');
+  return `<td class="r col-buy num" data-v="${p.avg}" data-tip-h="${nb} open-market ${nb === 1 ? 'buy' : 'buys'}, last 2 years" data-tip="${esc(list)}.">`
+    + `${money(p.avg)}${ch == null ? '' : ` <span class="${ch >= 0 ? 'up' : 'down'}">${pctTxt(ch, 1)}</span>`}</td>`;
+}
 function drawHolders() {
   const d = S.hold; if (!d) return;
   const inst = (d.rows || []).map(r => Object.assign({kind: 'inst'}, r));
-  const ins = (d.insiders || []).map(r => Object.assign({kind: 'insider'}, r));
+  const ins = holdInsiders(d);
   const all = inst.concat(ins).sort((x, y) => (y.shares || 0) - (x.shares || 0));
   const A = d.active || {}, h = k => A[k] && A[k].holders != null ? A[k].holders.toLocaleString() : '—';
   $('holdSub').textContent = (d.as_of ? `Institutions on ${dayYear(d.as_of)} from 13F filings (filed up to 45 days after the quarter ends)` : 'Institutions from 13F filings')
@@ -756,19 +802,26 @@ function drawHolders() {
   const q = ($('holdQ').value || '').trim().toLowerCase(), px = livePx() || (S.info && S.info.price) || null;
   S.holdPx = px;
   const rows = all.filter(r => (S.holdKind === 'all' || r.kind === S.holdKind) && (!q || r.name.toLowerCase().includes(q)));
+  const tb = $('holdT'), insView = S.holdKind === 'insider';
+  tb.classList.toggle('ins-view', insView);                         // "Bought at" shows in the Insiders view only
+  const chTh = tb.tHead.rows[0].cells[6], chWant = insView ? 'Latest trade' : 'Change';
+  if (chTh && chTh.textContent.trim() !== chWant) chTh.innerHTML = tipSpan(chWant, TIPS['holdT:' + chWant]);
   $('holdB').innerHTML = rows.map(r => `<tr><td>${esc(r.name)}</td><td class="muted">${r.kind === 'inst' ? 'Institution' : esc(r.role || 'Insider')}</td>
       <td class="r num" data-v="${r.shares ?? ''}">${shs(r.shares)}</td>
       <td class="r num" data-v="${r.pct ?? ''}">${r.pct == null ? '—' : pctN(r.pct, 2)}</td>
       <td class="r num" data-v="${r.shares && px ? r.shares * px : ''}">${r.shares && px ? kmb(r.shares * px) : '—'}</td>
+      ${r.kind === 'inst' ? '<td class="r col-buy" data-v=""></td>' : holdBuy(r, px)}
       <td class="r" data-v="${r.kind === 'inst' ? (r.chg ?? '') : ''}">${r.kind === 'inst'
         ? `<span class="num ${r.chg > 0 ? 'up' : r.chg < 0 ? 'down' : 'muted'}">${r.chg > 0 ? '+' : r.chg < 0 ? '−' : ''}${shs(Math.abs(r.chg || 0))}</span><span class="faint num"> (${pctTxt(r.chg_pct, 1)})</span>`
-        : `<span class="muted">${esc(r.last || '—')}</span>`}</td>
+        : holdTrade(r)}</td>
       <td class="r num" data-v="${r.date ? Date.parse(r.date) : ''}">${r.date ? dayYear(r.date) : '—'}</td></tr>`).join('')
-    || `<tr><td colspan="7" class="empty">${all.length ? 'No holder matches.' : 'No holder data.'}</td></tr>`;
-  const tb = $('holdT'); if (!tb._s) { sortable(tb); tb._s = 1; }
+    || `<tr><td colspan="8" class="empty">${all.length ? 'No holder matches.' : 'No holder data.'}</td></tr>`;
+  if (!tb._s) { sortable(tb); tb._s = 1; }
   $('holdNote').innerHTML = `Institutions: every fund manager that filed a 13F for the latest quarter, with its position at the quarter's end (Nasdaq).
-    Insiders: officers, directors and owners of 10% or more, with the shares they reported holding directly and indirectly in their latest Form 4
-    (Yahoo Finance). % of company uses ${shs(d.shares_out)} shares outstanding.${d.stale ? ` ${d.stale.toLocaleString()} managers whose newest filing is from an
+    Insiders: officers, directors and owners of 10% or more, with the shares they reported holding directly and indirectly (Yahoo Finance),
+    plus anyone else with a Form 4 filing in the last 2 years, with the shares they owned after it. Each insider's latest trade with its price,
+    and the average price of their open-market buys, come from those Form 4 filings (OpenInsider).
+    % of company uses ${shs(d.shares_out)} shares outstanding.${d.stale ? ` ${d.stale.toLocaleString()} managers whose newest filing is from an
     earlier quarter (often renamed or merged firms) are left out.` : ''}`;
 }
 $('holdKind').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.holdKind = b.dataset.k; drawHolders(); };

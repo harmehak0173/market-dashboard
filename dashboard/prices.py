@@ -7,19 +7,40 @@ few seconds old or a few cents off the full market; on busy names it moves with 
 
 Symbols on screen are ranked: the open stock page first, then the index tiles and the watchlist, then everything else.
 The top 30 are streamed; the rest come from snapshots refreshed at most every 5 seconds.
+
+IEX trades little outside 9:30 am - 4 pm, so after the close its last trade can be hours old while other exchanges keep
+trading until 8 pm and the overnight session runs from 8 pm to 4 am (on 2026-12-01 at 11:15 pm, SPY's last IEX trade
+was $738.82 at 4:16 pm, all exchanges' $739.05 at 8:00 pm, and the overnight session's $736.05 at 11:01 pm). So each
+price is also checked against two free feeds that run ~15 minutes late: every US exchange (feed=delayed_sip) and,
+in the evening and night, the overnight session (feed=overnight). The newest trade wins and says where it came from.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 STREAM = "wss://stream.data.alpaca.markets/v2/iex"
 SNAPSHOTS = "https://data.alpaca.markets/v2/stocks/snapshots"
+LATEST = "https://data.alpaca.markets/v2/stocks/trades/latest"
+NY = ZoneInfo("America/New_York")
+DELAYED_TTL = 30                                         # seconds between checks of the delayed feeds, per symbol
+
+
+def _ts(t: str | None) -> float:
+    """Alpaca's RFC 3339 trade time (up to 9 decimals) as seconds since 1970; 0 if missing."""
+    if not t:
+        return 0.0
+    try:
+        return datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", t).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
 
 
 class LivePrices:
@@ -29,6 +50,7 @@ class LivePrices:
         self.keys, self.get, self.active = keys, get, active
         self.last: dict[str, tuple[float, str]] = {}          # streamed: symbol -> (price, trade time)
         self.snap: dict[str, tuple[float, float, str]] = {}   # snapshot: symbol -> (fetched at, price, trade time)
+        self.dly: dict[str, tuple] = {}                       # delayed feeds: symbol -> (checked at, price, trade time, source)
         self.want: dict[str, list] = {}                      # symbol -> [priority, last asked]
         self.subs: set[str] = set()
         self.lock = threading.Lock()
@@ -76,7 +98,38 @@ class LivePrices:
                         out[s] = {"p": float(lt["p"]), "t": lt.get("t"), "src": "snapshot"}
                     elif s in self.snap:                          # keep showing the older value
                         out[s] = {"p": self.snap[s][1], "t": self.snap[s][2], "src": "snapshot"}
+        for s, (p, t, src) in self._delayed(syms).items():    # a newer trade elsewhere wins (2026-12-01)
+            if s not in out or _ts(t) > _ts(out[s]["t"]):
+                out[s] = {"p": p, "t": t, "src": src}
         return out
+
+    def _delayed(self, syms: list[str]) -> dict:
+        """Latest trades IEX doesn't see, ~15 minutes late: every US exchange (src "sip") and, from 7:45 pm to 4:30 am ET,
+        the overnight session (src "overnight"). Each symbol is checked at most every DELAYED_TTL seconds."""
+        now = time.time()
+        with self.lock:
+            stale = [s for s in syms if now - self.dly.get(s, (0,))[0] > DELAYED_TTL]
+        if stale:
+            ny = datetime.now(NY)
+            mins = ny.hour * 60 + ny.minute
+            feeds = ["delayed_sip"] + (["overnight"] if mins >= 19 * 60 + 45 or mins < 4 * 60 + 30 else [])
+            best: dict[str, tuple] = {}
+            for feed in feeds:
+                for i in range(0, len(stale), 100):
+                    chunk = stale[i:i + 100]
+                    try:
+                        js = self.get(LATEST, {"symbols": ",".join(chunk), "feed": feed}) or {}
+                    except Exception:
+                        continue
+                    for s, tr in (js.get("trades") or {}).items():
+                        if tr and tr.get("p") and tr.get("t") and (s not in best or _ts(tr["t"]) > _ts(best[s][1])):
+                            best[s] = (float(tr["p"]), tr["t"], "sip" if feed == "delayed_sip" else "overnight")
+            with self.lock:
+                for s in stale:
+                    old = self.dly.get(s)
+                    self.dly[s] = (now, *best[s]) if s in best else (now, *(old[1:] if old else (None, None, None)))
+        with self.lock:
+            return {s: self.dly[s][1:] for s in syms if s in self.dly and self.dly[s][1] is not None}
 
     # -- the stream
     async def _sync(self, ws) -> None:

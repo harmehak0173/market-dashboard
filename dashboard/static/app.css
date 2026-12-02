@@ -589,6 +589,8 @@ table.t tbody tr:hover, .wl-r:hover, .lv:hover, .lean-row:hover { background: va
   font-size: 12.5px; width: 170px; }
 .hold-q:focus { outline: none; border-color: var(--accent); }
 .hold-scroll { max-height: 560px; overflow-y: auto; }
+#holdT .col-buy { display: none; }                 /* "Bought at": the Insiders view only (2026-12-01) */
+#holdT.ins-view .col-buy { display: table-cell; }
 #holdKind button .faint { font-weight: 400; margin-left: 2px; }
 .paths.one { grid-template-columns: 1fr; }
 

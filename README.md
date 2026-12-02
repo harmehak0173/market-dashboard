@@ -32,7 +32,7 @@ It uses free data: an [Alpaca](https://alpaca.markets) account for prices and ne
 
 ## Highlights
 
-- **Live prices:** real-time trades for up to 30 symbols on screen, updated every 2 seconds while the market trades, including pre-market and after hours.
+- **Live prices:** real-time trades for up to 30 symbols on screen, updated every 2 seconds while the market trades. After the close and overnight (8 pm – 4 am ET), a newer trade on another exchange or in the overnight session replaces IEX's last one, about 15 minutes late, and the page says which you're seeing.
 - **News in seconds** from Benzinga (through Alpaca's live stream), Yahoo Finance, Nasdaq.com and Canadian press releases. Repeats are removed, and every story is tagged and given a positive or negative tone.
 - **A stock page modelled on a broker's:**
   - a chart with intervals, pre/after-hours bars, EMA, VWAP, moving averages, RSI and MACD panes, and lines you draw;
@@ -197,7 +197,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Options | **Chain:** any expiry; calls, puts or both; strike, break-even, % to break-even, open interest, volume, IV, delta, gamma, theta, vega, mid, change, bid, ask. **Calculator:** click a contract for cost, break-even, most you can lose, the market's odds, daily time decay and a profit/loss chart. **Cheap or expensive:** today's implied volatility against its weekly history since February 2024. **Unusual activity** in this stock. |
 | Insider trades | Two years of Form 4 filings of every kind (buys, sales, option exercises, grants, gifts, tax withholding), following the window at the top or all at once; sortable |
 | Valuation, buybacks and short interest | P/E, price/book, price/sales (today's price, last 12 months), profitability, buyback and payout yields, share-count change, days to cover, % of shares sold short, each ranked in tenths against all liquid US stocks |
-| Big holders | Every institution in the latest quarter's 13F filings and every insider with a reported position, in one list: shares, % of the company, value at today's price, the quarter's change. Filters and search. |
+| Big holders | Every institution in the latest quarter's 13F filings and every insider with a reported position or a Form 4 filing in the last 2 years, in one list: shares, % of the company, value at today's price, the quarter's change. Insiders show their latest trade with its price per share; the Insiders view adds the average price of their open-market buys and how today's price compares (hover for each purchase). Filters and search. |
 | Headlines | This stock's headlines from all sources, filtered by category and tone |
 
 **Market details and financials** (NVDA), with the last 8 reports against Wall Street's estimates:
@@ -219,7 +219,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Live news (US) | Benzinga, through Alpaca | Alpaca's news WebSocket pushes every headline within seconds. After a start or reconnect, Alpaca's news API fills the gap (its archive starts in late April 2026). |
 | More news | Yahoo Finance, Nasdaq.com | yfinance's `get_news` (up to 100 stories a symbol) and Nasdaq's `articlebysymbol` API, for the watchlist, the day's movers and every stock page |
 | Canadian news | Cision (newswire.ca) RSS | Every 30 seconds on weekdays 7 am – 7 pm ET (every 2 minutes otherwise), only while the page has been used in the last 10 minutes |
-| Stock prices | Alpaca market data | Daily and intraday bars from the consolidated tape (SIP; about 15 minutes behind on the free plan). Real-time IEX trades over a WebSocket for up to 30 symbols on screen, snapshots for the rest. The latest 15 minutes of intraday charts come from real-time IEX bars. |
+| Stock prices | Alpaca market data | Daily and intraday bars from the consolidated tape (SIP; about 15 minutes behind on the free plan). Real-time IEX trades over a WebSocket for up to 30 symbols on screen, snapshots for the rest. The latest 15 minutes of intraday charts come from real-time IEX bars. Each live price is also checked against the last trade on every US exchange (`delayed_sip`) and, in the evening and night, the overnight session (`overnight`), both ~15 minutes late; the newest trade wins. |
 | Options | Alpaca | Option snapshots with greeks and IV (the free indicative feed), the contract list (open interest) and historical option bars (IV history since February 2024) |
 | Company facts, analysts, earnings dates, financials, insiders' holdings | Yahoo Finance (yfinance) | Cached for hours; company summaries are saved on disk for 30 days |
 | Insider trades | OpenInsider (SEC Form 4) | The screener, for the chosen window. Values that look like data errors (bigger than 30 days of all trading) are flagged ⚠. |
@@ -342,7 +342,7 @@ The first start takes a minute or two while it downloads prices for the market o
 | Errors mentioning 401 or 403 from Alpaca | Check the two keys in `.env`; they must be API keys from your Alpaca dashboard. Restart the server after changing them. |
 | The first page load is slow | It downloads a year of daily prices for a few hundred stocks once, then saves them. Later starts are fast. |
 | A card says a source isn't answering | Yahoo Finance, Nasdaq and OpenInsider sometimes slow down or block heavy use. The card retries; the rest of the page works. |
-| Prices look 15 minutes old | Full-market data on the free plan is delayed. The live price, ticker and last candle use real-time IEX trades, and the page says which is which. |
+| Prices look 15 minutes old | Full-market data on the free plan is delayed. During market hours the live price, ticker and last candle use real-time IEX trades; after the close and overnight, a newer trade from all exchanges or the overnight session is ~15 minutes late. The status line says which. |
 | Pre-market or after-hours bid/ask far apart | IEX is one exchange and quotes thinly outside 9:30 am – 4 pm ET. Check your broker's quote before trading. |
 | Port 8765 is busy | Run `scripts\news_dashboard.py --stop` (Windows), or start uvicorn with another `--port`. |
 | A change to the code doesn't show | Static files aren't cached, so reload the page. Python changes need a server restart (`--stop`, then `--open`). |
@@ -386,7 +386,7 @@ Without these files, the cards still work but leave out those comparisons.
 
 ## Limitations
 
-- **Real-time prices** come from IEX, a single exchange. The full market tape on Alpaca's free plan is about 15 minutes behind. Before 9:30 am and after 4 pm ET, IEX's bid and ask can be stale or far apart.
+- **Real-time prices** come from IEX, a single exchange. The full market tape and the overnight session are about 15 minutes behind on Alpaca's free plan, so outside regular hours the price shown can be that late. Before 9:30 am and after 4 pm ET, IEX's bid and ask can be stale or far apart.
 - **Option prices** come from Alpaca's free indicative feed: close to, but not exactly, the exchanges' quotes.
 - **Unofficial sources:** Yahoo Finance, Nasdaq and OpenInsider are public web endpoints, not official APIs. They can change or slow down without notice; the cards say so when a source doesn't answer.
 - **Coverage:** US-listed stocks and funds (Alpaca's list), plus Canadian press releases.

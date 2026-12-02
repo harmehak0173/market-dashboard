@@ -300,6 +300,17 @@ async function lqPoll() {
 }
 const lqLive = () => LQ.last && Date.now() - LQ.last < 30000;
 const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours', closed: 'Market closed'};
+// Where a price came from (2026-12-01): IEX in real time, or a newer trade ~15 minutes late from every US exchange
+// ("sip") or the overnight session, 8 pm - 4 am ET ("overnight"). The server picks the newest of the three.
+const SRC_WORD = {stream: 'IEX, real time', snapshot: 'IEX, real time', sip: 'all exchanges, ~15 min delayed',
+  overnight: 'overnight session, ~15 min delayed'};
+function pxWords(session) {                                // the main page's one-line summary of its prices
+  const s = new Set(Object.values(LQ.data).map(q => q.src));
+  if (s.has('overnight')) return 'overnight trading, prices ~15 min delayed';
+  if (session === 'open') return 'live prices (IEX)';
+  return s.has('sip') ? 'latest trades, up to ~15 min delayed' : 'last trades';
+}
+const hmNY = t => new Date(t).toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'});
 document.addEventListener('visibilitychange', () => {
   LQ.hiddenAt = document.hidden ? Date.now() : null;
   if (!document.hidden) lqPoll();
@@ -386,8 +397,10 @@ Object.assign(TIPS, {
   "holdT:Shares": "Shares held: at the quarter's end for institutions, at their latest Form 4 for insiders.",
   "% of company": "Shares held divided by all shares outstanding.",
   "Value at today's price": "Shares held times today's price.",
-  "holdT:Change": "Institutions: shares added or cut since the quarter before, and the change in percent. Insiders: their latest transaction.",
-  "As of": "Institutions: the quarter-end date of their 13F report. Insiders: the date of their latest Form 4.",
+  "holdT:Change": "Institutions: shares added or cut since the quarter before, and the change in percent. Insiders: their latest transaction, with the shares and the price per share.",
+  "holdT:Latest trade": "The insider's latest transaction in their SEC Form 4 filings: what kind, how many shares and the price per share. Grants, awards and gifts have no price.",
+  "holdT:Bought at": "The average price the insider paid in open-market purchases over the last 2 years (SEC Form 4), weighted by shares, and how today's price compares. Hover a price for each purchase. “—” means no purchases: most insiders get their shares from grants, awards or option exercises.",
+  "As of": "Institutions: the quarter-end date of their 13F report. Insiders: the date of their latest transaction.",
   "Period": "The quarter or fiscal year the estimates are for, with the month it ends; the next report shows its date.",
   "Earnings / share": "Wall Street's average estimate of earnings per share for the period, with the lowest and highest estimates.",
   "Year before": "Earnings per share in the same period a year earlier.",
