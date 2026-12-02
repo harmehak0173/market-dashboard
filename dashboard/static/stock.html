@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock · Market Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="/" id="home"><div class="mark">M</div>Market Dashboard</a>
+  <span class="status"><span class="dot" id="dot"></span><span id="status">Loading…</span></span>
+  <div class="spacer"></div>
+  <div class="seg" id="tf"></div>
+  <div class="search"><span class="ico">⌕</span><input id="q" placeholder="Search a stock or company…" autocomplete="off"><div class="sugg" id="qs"></div></div>
+  <button class="icon-btn" id="theme" title="Light / dark">◐</button>
+</div></div>
+
+<div class="busy-pill" id="busy" role="status" aria-live="polite"></div>
+<div class="wrap">
+  <section class="card"><div class="card-b pad">
+    <div class="hero">
+      <div><div class="sym" id="sym">—</div><div class="muted" id="name"></div></div>
+      <div><div class="px num" id="px">—</div><div id="pxchg"></div></div>
+      <div class="spacer"></div>
+      <button class="btn" id="watch">☆ Add to watchlist</button>
+    </div>
+    <div class="about" id="about"></div>
+  </div></section>
+
+  <div class="grid-main stock-top">
+    <section class="card" id="chartCard">
+      <div class="card-h"><h2>Price history</h2><span class="sub" id="chartSub"></span><div class="spacer"></div><div class="seg" id="rng"></div></div>
+      <div class="chart-tools">
+        <div class="seg" id="tfSel" title="Bar length"></div>
+        <button class="tbtn" id="extBtn">Pre/after hours</button>
+        <div class="dd" id="indDD"><button class="tbtn" id="indBtn" title="Lines and panes on the chart">Indicators <b id="indN"></b> ▾</button>
+          <div class="dd-menu" id="ind" hidden></div></div>
+        <div class="spacer"></div>
+        <div class="draw" id="draw"></div>
+      </div>
+      <div class="card-b pad" style="padding-top:6px"><div id="chart"></div>
+        <div class="subchart" id="subRsi" hidden><span class="sc-l">RSI 14</span><div class="sc-c"></div></div>
+        <div class="subchart" id="subMacd" hidden><span class="sc-l">MACD 12, 26, 9</span><div class="sc-c"></div></div>
+        <div class="draw-list" id="drawList"></div>
+        <div class="note" style="margin-top:6px" id="legend"></div></div>
+    </section>
+    <section class="card wl-card" id="wlCard">
+      <div class="card-h"><h2>Watchlist</h2><span class="sub" id="wlSub"></span></div>
+      <div class="card-b" id="wl"><div class="skel"></div><div class="skel"></div></div>
+    </section>
+  </div>
+
+  <section class="card" id="detCard">
+    <div class="card-h"><h2>Market details</h2><span class="sub" id="detSub"></span></div>
+    <div class="card-b pad" id="det"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="card" id="sigCard" hidden>
+    <div class="card-h"><h2>Buy/sell signal</h2><span class="sub" id="sigSub">Only rules that passed testing give a signal</span></div>
+    <div class="card-b pad" id="sig"><div class="skel"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Wall Street analysts</h2><span class="sub" id="anSub">Price targets, ratings, earnings estimates and the company's own forecasts</span></div>
+    <div class="card-b pad" id="an"><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Before and after earnings</h2><span class="sub">The week before each report, the reaction, and the week after</span></div>
+    <div class="card-b pad" id="react"><div class="skel"></div><div class="skel"></div></div>
+    <div class="card-b" id="reactT"></div>
+    <div class="card-b pad note" id="reactNote"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="card-h"><h2>Lean</h2><span class="sub" id="leanSub"></span></div>
+      <div class="card-b pad" id="lean"><div class="skel"></div></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Expected move by expiry</h2><span class="sub">From option prices right now</span></div>
+      <div class="card-b"><table class="t"><thead><tr><th><span class="tip" data-tip-h="Horizon">Horizon</span></th><th><span class="tip" data-tip-h="Expiry">Expiry</span></th>
+        <th class="r"><span class="tip" data-tip-h="Implied vol">Implied vol</span></th><th class="r"><span class="tip" data-tip-h="Expected move">Expected move</span></th></tr></thead><tbody id="term"><tr><td colspan="4"><div class="skel"></div></td></tr></tbody></table></div>
+    </section>
+  </div>
+
+  <section class="card" id="optCard">
+    <div class="card-h"><h2>Options</h2><span class="sub" id="optSub">Option chain · click a contract to price it</span>
+      <div class="spacer"></div><div class="seg" id="optView" title="Calls, puts, or both side by side"></div><select class="sel" id="optExp" title="Expiry date"></select><button class="icon-btn" id="optRef" title="Refresh prices">↻</button></div>
+    <div class="card-b pad" id="optSum"><span class="faint">Loads when you scroll here.</span></div>
+    <div class="card-b pad iv-box" id="ivBox"></div>
+    <div class="card-b opt-wrap"><table class="t opt" id="optT"><thead id="optH"></thead><tbody id="optB"></tbody></table></div>
+    <div class="card-b pad" id="optMore"></div>
+    <div class="card-b pad" id="uoaBox" hidden></div>
+    <div class="card-b pad opt-calc" id="optCalc" hidden></div>
+    <div class="card-b pad note" id="optNote"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Insider trades</h2><span class="sub">Last 2 years · every SEC Form 4 transaction</span><div class="spacer"></div>
+      <div class="seg" id="insKind"></div></div>
+    <div class="card-b pad" id="insSum"><div class="skel"></div></div>
+    <div class="card-b scroll"><table class="t" id="insTS"><thead><tr><th>Filed</th><th>Insider</th><th>Title</th><th>Transaction</th>
+      <th class="r">Price</th><th class="r">Shares</th><th class="r">Value</th><th class="r">Owned after</th></tr></thead><tbody id="insB"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Valuation, buybacks and short interest</h2><span class="sub" id="fundSub">SEC filings and FINRA short interest</span></div>
+    <div class="card-b"><table class="t" id="fundT"><thead><tr><th><span class="tip" data-tip-h="Measure" data-tip="What is measured. Hover any measure below for what it means.">Measure</span></th>
+      <th class="r"><span class="tip" id="fundTipV" data-tip-h="Value" data-tip="This stock's figure. P/E, price/book and price/sales use today's price; the rest come from SEC filings and FINRA's short-interest reports.">Value</span></th>
+      <th class="r"><span class="tip" id="fundTipT" data-tip-h="Tenth" data-tip="Where this stock ranks among liquid US stocks, in tenths from 1 to 10. The line under each number says which end is 10.">Tenth</span></th></tr></thead>
+      <tbody id="fundB"><tr><td colspan="3"><div class="skel"></div></td></tr></tbody></table></div>
+    <div class="card-b pad note" id="fundNote"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Big holders</h2><span class="sub" id="holdSub">Institutions (13F filings) and insiders (Form 4)</span>
+      <div class="spacer"></div><div class="seg" id="holdKind"></div><input class="hold-q" id="holdQ" placeholder="Find a holder" autocomplete="off"></div>
+    <div class="card-b pad" id="holdSum"><div class="skel"></div></div>
+    <div class="card-b scroll hold-scroll"><table class="t" id="holdT"><thead><tr><th>Holder</th><th>Type</th><th class="r">Shares</th>
+      <th class="r">% of company</th><th class="r">Value at today's price</th>
+      <th class="r">Change</th>
+      <th class="r">As of</th></tr></thead><tbody id="holdB"></tbody></table></div>
+    <div class="card-b pad note" id="holdNote"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Headlines</h2><span class="sub" id="newsSub"></span></div>
+    <div class="filters" id="tagF"></div>
+    <div class="filters" id="toneF" style="padding-top:2px"></div>
+    <div class="scroll" id="news"><div class="skel"></div><div class="skel"></div></div>
+  </section>
+</div>
+
+<script src="/static/lightweight-charts.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/stock.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Only the dashboard and what it needs to run are tracked. Everything else in this folder (research scripts and
+# results, data caches, the virtual environment, cloned tools and above all .env with the Alpaca keys) stays local.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/.env.example
+
+!/dashboard/
+
+!/scripts/
+/scripts/*
+!/scripts/news_dashboard.py
+!/scripts/alpaca_data.py
+
+!/data/
+/data/*
+!/data/odds/
+/data/odds/*
+!/data/odds/earnings_drift.json
+!/data/odds/fundamentals.json
+!/data/odds/short_interest.json
+
+!/docs/
+
+# never commit keys or Python caches, wherever they are
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc

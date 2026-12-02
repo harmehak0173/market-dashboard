@@ -1,0 +1,429 @@
+// Shared helpers for the market dashboard pages.
+const TFS = [[1, '1D'], [7, '7D'], [30, '30D'], [90, '90D'], [365, '1Y']];
+const TF_WORDS = {1: '1 day', 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year'};
+
+function getDays() {
+  const q = +new URLSearchParams(location.search).get('days');
+  let d = q || +localStorageGet('days') || 7;
+  return TFS.some(t => t[0] === d) ? d : 7;
+}
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+function applyTheme() {
+  const t = localStorageGet('theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+}
+function toggleTheme() {
+  const t = (localStorageGet('theme') || 'dark') === 'dark' ? 'light' : 'dark';
+  localStorageSet('theme', t); applyTheme();
+  window.dispatchEvent(new Event('themechange'));
+}
+applyTheme();
+// Every page follows the last theme chosen (2026-12-01). Going Back restores a page from the browser's memory as it was,
+// and other open tabs keep their own copy, so check again whenever a page is shown or another tab changes the theme.
+function syncTheme() {
+  if (document.documentElement.getAttribute('data-theme') === (localStorageGet('theme') || 'dark')) return;
+  applyTheme();
+  window.dispatchEvent(new Event('themechange'));          // the stock page redraws its charts in the new colours
+}
+window.addEventListener('pageshow', syncTheme);
+window.addEventListener('storage', e => { if (e.key === 'theme') syncTheme(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTheme(); });
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = r.status + ' ' + r.statusText;
+    try { const j = await r.json(); if (j.detail) msg = j.detail; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const money = x => x == null ? '—' : '$' + (Math.abs(x) < 1 ? x.toFixed(4) : x.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+const pctTxt = (x, d = 1) => x == null ? '—' : (x > 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
+function chg(x, d = 1) {
+  if (x == null) return '<span class="faint">—</span>';
+  const c = x > 0 ? 'up' : x < 0 ? 'down' : '';
+  return `<span class="chg ${c}">${pctTxt(x, d)}</span>`;
+}
+function emCell(m) {
+  if (!m) return '<span class="faint">—</span>';
+  return `<span class="em">±${(m.em * 100).toFixed(1)}%</span><div class="rng">${money(m.lo)} – ${money(m.hi)}</div>`;
+}
+function compact(x) {
+  if (x == null) return '—';
+  if (x >= 1e9) return '$' + (x / 1e9).toFixed(1) + 'B';
+  if (x >= 1e6) return '$' + (x / 1e6).toFixed(0) + 'M';
+  return '$' + Math.round(x).toLocaleString();
+}
+function scoreBadge(s, why) {
+  if (s == null) return '<span class="faint">—</span>';
+  const c = s > 0 ? 'p' : s < 0 ? 'n' : 'z';
+  return `<span class="score ${c}" title="${esc((why || []).join(' · '))}">${s > 0 ? '+' : ''}${s}</span>`;
+}
+const etFmt = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+const etDay = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric'});
+const when = iso => iso ? etFmt.format(new Date(iso)) : '';
+const dayLabel = isoDate => etDay.format(new Date(isoDate + 'T12:00:00-05:00'));
+const stockHref = sym => `/stock/${encodeURIComponent(sym)}?days=${getDays()}`;
+const symLink = sym => `<a href="${stockHref(sym)}">${esc(sym)}</a>`;
+
+function toast(msg, ms = 2600) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// Symbol search box with suggestions. onPick(sym) is called on Enter or click.
+function searchBox(input, box, onPick) {
+  let items = [], act = -1, timer;
+  const draw = () => {
+    box.innerHTML = items.map((it, i) => `<div data-i="${i}" class="${i === act ? 'act' : ''}"><b>${esc(it.sym)}</b><span>${esc(it.name)}</span></div>`).join('');
+    box.classList.toggle('show', items.length > 0);
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) { items = []; draw(); return; }
+    timer = setTimeout(async () => {
+      try { items = await api('/api/search?q=' + encodeURIComponent(q)); act = items.length ? 0 : -1; draw(); } catch (e) {}
+    }, 160);
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { act = Math.min(items.length - 1, act + 1); draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); draw(); e.preventDefault(); }
+    else if (e.key === 'Enter') {
+      const sym = act >= 0 && items[act] ? items[act].sym : input.value.trim().toUpperCase();
+      if (sym) { items = []; draw(); input.value = ''; onPick(sym); }
+    } else if (e.key === 'Escape') { items = []; draw(); }
+  });
+  box.addEventListener('mousedown', e => {
+    const d = e.target.closest('[data-i]');
+    if (d) { const sym = items[+d.dataset.i].sym; items = []; draw(); input.value = ''; onPick(sym); }
+  });
+  input.addEventListener('blur', () => setTimeout(() => { items = []; draw(); }, 150));
+}
+
+// Timeframe buttons; onChange(days) is called when one is clicked.
+function timeframe(el, onChange) {
+  const cur = getDays();
+  el.innerHTML = TFS.map(([d, l]) => `<button data-d="${d}" class="${d === cur ? 'on' : ''}" title="${TF_WORDS[d]}">${l}</button>`).join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = +b.dataset.d;
+    localStorageSet('days', d);
+    const u = new URL(location.href); u.searchParams.set('days', d); history.replaceState(null, '', u);
+    el.querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.d === d));
+    onChange(d);
+  });
+}
+
+// Sortable tables: click a header to sort by that column (cells may carry data-v).
+function sortable(table) {
+  table.querySelectorAll('th').forEach((th, i) => th.addEventListener('click', () => {
+    const tb = table.tBodies[0]; const rows = [...tb.rows]; const asc = th.dataset.asc !== '1';
+    const v = r => { const c = r.cells[i]; if (!c) return ''; const d = c.dataset.v; return d !== undefined && d !== '' ? parseFloat(d) : c.innerText.trim(); };
+    rows.sort((a, b) => { const x = v(a), y = v(b); const r = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y)); return asc ? r : -r; });
+    table.querySelectorAll('th').forEach(t => t.dataset.asc = ''); th.dataset.asc = asc ? '1' : '0';
+    rows.forEach(r => tb.appendChild(r));
+  }));
+}
+
+// Dollar amounts as $950, $25K, $4.3M, $1.25B.
+function kmb(x) {
+  if (x == null || isNaN(x)) return '—';
+  const a = Math.abs(x);
+  return '$' + (a >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (x / 1e3).toFixed(0) + 'K' : Math.round(x));
+}
+
+// ---------------------------------------------------------------- buy/sell signals (the two rules that passed testing)
+const p1 = x => x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%';
+const p2 = x => x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(2) + '%';
+const usd0 = x => x == null ? '—' : '$' + Math.round(x).toLocaleString('en-US');
+
+function sigState(cls, text) { return `<div class="sig-state ${cls}">${text}</div>`; }
+
+// Weak-close bounce on QQQ / SPY: live state, what to do at 3:55 pm, and the tested record.
+function bouncePanel(d) {
+  if (!d || d.error) return `<div class="sigbox"><div class="err">Couldn't load the bounce rule: ${esc((d && d.error) || '')}</div></div>`;
+  const r = d.replay, L = d.live, o = r.open, s = d.sym;
+  let state, now;
+  if (o) {
+    const exitPx = r.last_high;
+    state = d.action === 'sell' ? sigState('down', `SELL at 3:55 pm if ${s} stays above ${money(exitPx)}`)
+      : sigState('acc', `HOLDING since ${dayLabel(o.buy)}`);
+    now = `The rule bought ${s} at ${money(o.buy_px)} on ${dayLabel(o.buy)}`
+      + (L ? `; now ${money(L.price)} (${p1(L.price / o.buy_px - 1)}).` : `; last close ${money(o.now)} (${p1(o.ret)}).`)
+      + ` It sells at the first close above the previous day's high: <b>${money(exitPx)}</b> today.`;
+  } else if (L) {
+    const buyBelow = L.low + 0.2 * (L.high - L.low);
+    state = d.action === 'buy' ? sigState('up', `BUY at 3:55 pm if ${s} stays in the bottom 20% of today's range`)
+      : sigState('wait', 'No buy signal right now');
+    now = `${s} ${money(L.price)} is at <b>${(L.pos * 100).toFixed(0)}%</b> of today's range (${money(L.low)} – ${money(L.high)}).
+      A buy needs the bottom 20%: below about <b>${money(buyBelow)}</b> at 3:55 pm (the range can still widen).`;
+  } else {
+    state = sigState('wait', d.market_open ? 'Waiting for live prices' : 'Market closed: no position');
+    now = `At the last close (${dayLabel(r.last_date)}) ${s} finished at ${(r.ibs_last * 100).toFixed(0)}% of its day's range
+      (${r.ibs_last < 0.2 ? 'a buy signal' : 'no signal'}). Next check: 3:55 pm on the next trading day.`;
+  }
+  const Lv = d.lever && !d.lever.error ? d.lever : null;
+  const lvRet = t => { const x = Lv && (Lv.last || []).find(y => y.buy === t.buy); return x ? chg(x.ret) : '<span class="faint">—</span>'; };
+  const last = (r.last || []).slice(0, 4).map(t => `<tr><td class="num">${dayLabel(t.buy)} → ${dayLabel(t.sell)}</td>
+    <td class="r num">${money(t.buy_px)} → ${money(t.sell_px)}</td><td class="r">${chg(t.ret)}</td>${Lv ? `<td class="r">${lvRet(t)}</td>` : ''}</tr>`).join('');
+  const lvLine = Lv ? `<div class="sig-now" style="margin-top:10px"><b>You trade it in ${Lv.sym}</b> (twice QQQ's daily move): buy and sell ${Lv.sym}
+      on the same QQQ signals.${Lv.open ? ` The rule's ${Lv.sym} position: bought ${dayLabel(Lv.open.buy)} at ${money(Lv.open.buy_px)}${Lv.live ? `, now ${money(Lv.live.price)} (${p1(Lv.live.price / Lv.open.buy_px - 1)})` : ''}.` : (Lv.live ? ` ${Lv.sym} now ${money(Lv.live.price)}.` : '')}
+      <span class="faint">Since ${Lv.from.slice(0, 4)} in ${Lv.sym}: ${Lv.trades} trades, ${(Lv.win * 100).toFixed(0)}% winners, ${p2(Lv.avg)} a trade, worst ${p1(Lv.worst)};
+      <b>${p1(Lv.cagr)}/yr</b> with a <b>${(Lv.mdd * 100).toFixed(0)}% worst drop</b> (holding ${Lv.sym}: ${p1(Lv.hold_cagr)}/yr, ${(Lv.hold_mdd * 100).toFixed(0)}%).
+      Twice the swings: a −10% day in QQQ is about −20% in ${Lv.sym}.</span></div>` : '';
+  return `<div class="sigbox"><div class="sig-h"><b>${s} bounce rule</b><span class="chip">passed testing</span></div>${state}
+    <div class="sig-now">${now}</div>
+    <div class="sig-rec">Since ${r.from.slice(0, 4)}: ${r.trades} trades (${r.per_year.toFixed(0)} a year), ${(r.win * 100).toFixed(0)}% winners,
+      ${p2(r.avg)} a trade, worst ${p1(r.worst)}. <b>${p1(r.cagr)}/yr</b> with a ${(r.mdd * 100).toFixed(0)}% worst drop,
+      vs ${p1(r.hold_cagr)}/yr and ${(r.hold_mdd * 100).toFixed(0)}% for holding ${s}. It's in the market about 4 days in 10.</div>
+    ${lvLine}
+    ${last ? `<table class="t sig-t"><thead><tr><th>Last trades</th><th class="r">${esc(s)} prices</th><th class="r">${esc(s)}</th>${Lv ? `<th class="r">${esc(Lv.sym)}</th>` : ''}</tr></thead><tbody>${last}</tbody></table>` : ''}</div>`;
+}
+
+// Bitcoin 50-day rule, traded in a spot Bitcoin ETF.
+function btcPanel(d, etf) {
+  if (!d || d.error) return `<div class="sigbox"><div class="err">Couldn't load the Bitcoin rule: ${esc((d && d.error) || '')}</div></div>`;
+  const state = d.in ? sigState('up', `IN: hold ${etf || 'a spot Bitcoin ETF'}`) : sigState('down', `OUT: stay out of ${etf || 'Bitcoin ETFs'}`);
+  const sw = (d.switches || []).slice(0, 4).map(x => `${x.to} ${dayLabel(x.date)} at ${usd0(x.price)}`).join(' · ');
+  return `<div class="sigbox"><div class="sig-h"><b>Bitcoin 50-day rule</b><span class="chip">passed testing</span></div>${state}
+    <div class="sig-now">Bitcoin ${usd0(d.price)} vs its 50-day level <b>${usd0(d.level)}</b> (the average of the last 49 daily closes):
+      ${p1(d.gap)}. ${d.in ? `It turns OUT below ${usd0(d.level)}.` : `It turns IN above ${usd0(d.level)}.`}
+      Check at 3:55 pm ET and trade a spot Bitcoin ETF such as IBIT before the close; the level moves a little each day.</div>
+    <div class="sig-rec">${esc(d.record)}</div>
+    ${sw ? `<div class="note" style="margin-top:6px">Switches (daily closes, UTC): ${sw}</div>` : ''}</div>`;
+}
+
+// Any other stock: no tested rule; how the QQQ rule would have done on it.
+function noRulePanel(d) {
+  const r = d.replay;
+  const tested = `For single stocks nothing has passed: 0 of 12 price and volume indicators (momentum, pullbacks, 52-week highs,
+    volatility, volume), 0 of 32 insider-buying versions, 0 of 6 earnings rules, 0 of 4 BlackRock tests, and the lean score.`;
+  if (!r) return `<div class="sigbox">${sigState('wait', `No tested buy/sell rule for ${esc(d.sym)}`)}<div class="sig-now">${esc(d.note || '')} ${tested}</div></div>`;
+  const better = r.cagr > r.hold_cagr;
+  return `<div class="sigbox">${sigState('wait', `No tested buy/sell rule for ${esc(d.sym)}`)}
+    <div class="sig-now">Only one rule has passed testing: the weak-close bounce, on QQQ, SPY, DIA, EFA, EWZ, XLK and XLP (see their pages). ${tested} Trend-following and sector or country rotation across US and Canadian funds didn't pass either (0 of 4, tested 27 Nov 2026).</div>
+    <div class="sig-rec"><b>The QQQ rule on ${esc(d.sym)} since ${r.from.slice(0, 4)}</b> (buy at the close in the bottom 20% of the day's range,
+      sell at the first close above the previous day's high, 0.05% cost a side): ${r.trades} trades, ${(r.win * 100).toFixed(0)}% winners,
+      ${p2(r.avg)} a trade, worst ${p1(r.worst)}. <b>${p1(r.cagr)}/yr</b> (worst drop ${(r.mdd * 100).toFixed(0)}%) vs
+      <b>${p1(r.hold_cagr)}/yr</b> for holding (${(r.hold_mdd * 100).toFixed(0)}%): ${better ? 'better than holding' : 'worse than holding'}.</div>
+    <div class="note" style="margin-top:6px">One stock's backtest isn't a test: picking the stocks where it happened to work is hindsight.
+      Across S&amp;P 500 stocks using the members of the time, the rule did worse than trading QQQ alone (18.8%/yr with a 37% drop vs 17.8%/yr and 22%).</div></div>`;
+}
+
+// ---------------------------------------------------------------- "what does this company do?" hover card (2026-11-27)
+// Anything with data-about="SYM" shows the company's one-line summary on hover (from Yahoo's business description).
+const ABOUT = {};
+function rememberAbout(rows) {
+  for (const m of rows || []) if (m && m.sym && m.about) ABOUT[m.sym] = {name: m.name, about: m.about, ind: m.ind};
+}
+(function hoverCard() {
+  const hc = document.createElement('div');
+  hc.className = 'hovercard';
+  let cur = null;
+  const hide = () => { hc.classList.remove('show'); cur = null; };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest ? e.target.closest('[data-about],[data-tip]') : null;
+    if (!el || el === cur) return;
+    let html;
+    if (el.dataset.tip) {                                  // plain explanations, e.g. what a measure means (2026-12-01)
+      html = (el.dataset.tipH ? `<div class="hc-h"><b>${esc(el.dataset.tipH)}</b></div>` : '') + `<div class="hc-t">${esc(el.dataset.tip)}</div>`;
+    } else {
+      const a = ABOUT[el.dataset.about];
+      if (!a || !a.about) return;
+      html = `<div class="hc-h"><b>${esc(el.dataset.label || el.dataset.about)}</b><span>${esc(a.name || '')}</span></div>`
+        + (a.ind ? `<div class="hc-i">${esc(a.ind)}</div>` : '') + `<div class="hc-t">${esc(a.about)}</div>`;
+    }
+    if (!hc.isConnected) document.body.appendChild(hc);
+    cur = el;
+    hc.innerHTML = html;
+    hc.classList.add('show');
+    const r = el.getBoundingClientRect(), w = hc.offsetWidth, h = hc.offsetHeight;
+    const y = r.bottom + 8 + h > window.innerHeight - 10 ? Math.max(10, r.top - h - 8) : r.bottom + 8;
+    hc.style.left = Math.min(window.innerWidth - w - 10, Math.max(10, r.left)) + 'px';
+    hc.style.top = y + 'px';
+  });
+  document.addEventListener('mouseout', e => { if (cur && !(e.relatedTarget && cur.contains(e.relatedTarget))) hide(); });
+  window.addEventListener('scroll', hide, true);
+})();
+
+// ---------------------------------------------------------------- live prices (2026-12-01)
+// Real-time prices from /api/quotes: IEX trades (Alpaca's free real-time feed), streamed for up to 30 symbols on
+// screen and fetched as snapshots for the rest. Elements with data-lp="SYM" show the price, data-lc="SYM" the change
+// since the previous official close, data-lw="SYM" data-ref="x" the change since the window's starting close.
+// Polls every 2 s while stocks trade (incl. pre-market and after hours) and the tab is visible; every 20 s when the
+// market is closed, every 30 s in a background tab, and not at all after 2 hours hidden.
+const LQ = {main: new Set(), more: new Set(), focus: '', data: {}, session: null, stream: null, busy: false, last: 0,
+  listeners: [], hiddenAt: null};
+function lqSet(main, more, focus) {
+  LQ.main = new Set((main || []).filter(Boolean)); LQ.more = new Set((more || []).filter(Boolean));
+  if (focus !== undefined) LQ.focus = focus || '';
+}
+function lqApply(root) {
+  const r = root || document;
+  r.querySelectorAll('[data-lp]').forEach(el => {
+    const q = LQ.data[el.dataset.lp]; if (!q) return;
+    const txt = money(q.p);
+    if (el.textContent === txt) return;
+    const prev = parseFloat(el.dataset.px);
+    el.textContent = txt; el.dataset.px = q.p;
+    if (!isNaN(prev) && prev !== q.p) {
+      el.classList.remove('tick-up', 'tick-down'); void el.offsetWidth;
+      el.classList.add(q.p > prev ? 'tick-up' : 'tick-down');
+    }
+  });
+  r.querySelectorAll('[data-lc]').forEach(el => {
+    const q = LQ.data[el.dataset.lc]; if (q && q.chg != null) el.innerHTML = chg(q.chg, +(el.dataset.nd || 2));
+  });
+  r.querySelectorAll('[data-lw]').forEach(el => {
+    const q = LQ.data[el.dataset.lw], ref = +el.dataset.ref; if (q && ref > 0) el.innerHTML = chg(q.p / ref - 1, +(el.dataset.nd || 1));
+  });
+}
+async function lqPoll() {
+  const main = [...LQ.main], more = [...LQ.more].filter(s => !LQ.main.has(s));
+  if (LQ.busy || (!main.length && !more.length && !LQ.focus)) return;
+  LQ.busy = true;
+  try {
+    const r = await api(`/api/quotes?symbols=${encodeURIComponent(main.join(','))}&more=${encodeURIComponent(more.join(','))}&focus=${encodeURIComponent(LQ.focus)}`);
+    Object.assign(LQ.data, r.q);
+    Object.assign(LQ, {session: r.session, stream: r.stream, last: Date.now()});
+    lqApply();
+    LQ.listeners.forEach(f => { try { f(r); } catch (e) { console.error(e); } });
+  } catch (e) { /* the next tick tries again */ } finally { LQ.busy = false; }
+}
+const lqLive = () => LQ.last && Date.now() - LQ.last < 30000;
+const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours', closed: 'Market closed'};
+document.addEventListener('visibilitychange', () => {
+  LQ.hiddenAt = document.hidden ? Date.now() : null;
+  if (!document.hidden) lqPoll();
+});
+(function lqLoop() {
+  let n = 0;
+  setInterval(() => {
+    n++;
+    if (document.hidden && Date.now() - (LQ.hiddenAt || Date.now()) > 2 * 3600e3) return;
+    const trading = LQ.session === null || LQ.session !== 'closed';
+    const every = document.hidden ? 15 : trading ? 1 : 10;      // in 2-second ticks
+    if (n % every === 0) lqPoll();
+  }, 2000);
+})();
+
+// the browser keeps the last copy of each page's data, so a page can draw at once (wrapped: storage can be blocked)
+function lsJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSaveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+// option contract labels for the unusual-activity lists (2026-12-01)
+const expLabel = (e, k, cp) => `${new Date(e + 'T12:00:00-05:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} $${k % 1 ? k.toFixed(2) : k} ${cp === 'C' ? 'call' : 'put'}`;
+const moneyness = r => r.otm >= 0 ? `${(r.otm * 100).toFixed(1)}% out of the money` : `${(-r.otm * 100).toFixed(1)}% in the money`;
+
+// ---------------------------------------------------------------- plain-English explanations shown on hover (2026-12-01)
+// Any element with data-tip (and data-tip-h for a heading) opens the hover card above; tipSpan() makes a label with one.
+const TIPS = {
+  'Unusual options activity': 'Option contracts trading far more than usual: volume at least twice the open interest, at least $500K of premium ($2M for index funds), 7 or more days to expiry and at most 5% in the money. Scanned about every 20 minutes while the market is open. Shown as information, not a tested signal: volume can\'t tell a buy from a sell.',
+  'Stock': 'The company or fund whose options traded. Hover a ticker for what the company does.',
+  'Contract': 'The option: its expiry date, its strike price, and call or put. A call is the right to buy 100 shares at the strike until expiry; a put is the right to sell 100 shares at the strike.',
+  'Days left': 'Calendar days until the option expires.',
+  'Volume today': 'Contracts traded in the latest session. One contract covers 100 shares.',
+  'Volume': 'Contracts traded in the latest session. One contract covers 100 shares.',
+  'Open interest': 'Contracts already open at the last count (reported once a day, before today\'s trading).',
+  'Open int.': 'Open interest: contracts already open at the last count (reported once a day, before today\'s trading).',
+  'OI': 'Open interest: contracts already open at the last count (reported once a day, before today\'s trading).',
+  '× open int.': 'Today\'s volume divided by open interest. At 2× or more, far more contracts traded today than were open before, so new positions are probably being opened.',
+  'Premium': 'The money paid for the contracts traded today: contracts × average price × 100 shares.',
+  'Strike vs price': 'How far the strike is from the stock\'s price. "Out of the money": the option would be worth nothing if it expired now. "In the money": it already has value.',
+  'IV': 'Implied volatility: the yearly swing the option\'s price assumes. Higher means the market expects bigger moves, and the option costs more.',
+  'Last trade': 'When this contract last traded, Eastern time.',
+  'Horizon': 'How far ahead: about 1 week, 1 month or 3 months.',
+  'Expiry': 'The option expiry used for that horizon.',
+  'Implied vol': 'Implied volatility of the at-the-money options for that expiry: the yearly swing their prices assume.',
+  'Expected move': 'The average size of the move option prices imply by that expiry, up or down (implied volatility × √time × 0.8, the usual straddle rule of thumb). The range under it is today\'s price plus and minus that move.',
+};
+const tipSpan = (label, tip) => tip ? `<span class="tip" data-tip-h="${esc(label)}" data-tip="${esc(tip)}">${esc(label)}</span>` : esc(label);
+const tipTh = (label, cls) => `<th${cls ? ` class="${cls}"` : ''}>${tipSpan(label, TIPS[label])}</th>`;
+
+// Every table heading on both pages gets its explanation from here (2026-12-01): "table id:Heading" when the same word
+// means different things in different tables, otherwise just "Heading". Tables drawn later get theirs as they appear.
+Object.assign(TIPS, {
+  "Price": "The latest price: live from IEX while stocks trade, otherwise the last close.",
+  "Change": "How much the price moved over the window chosen at the top (1D, 7D, 30D, 90D or 1Y).",
+  "watchT:Expected move": "The move option prices imply over the window chosen at the top, up or down, and the price range that gives.",
+  "gainT:Expected move": "The move option prices imply over the window chosen at the top, up or down, and the price range that gives.",
+  "loseT:Expected move": "The move option prices imply over the window chosen at the top, up or down, and the price range that gives.",
+  "earnT:Expected move": "The move option prices imply from now until the first options expiry after the report, up or down.",
+  "earnT:Date": "The day the company reports its results.",
+  "Lean": "Headline tone plus analyst upgrades, downgrades and target changes over the window, from −4 (all negative) to +4 (all positive). It describes the news: tested May to November 2026, it did not predict moves. Funds are not scored.",
+  "Latest headline": "The newest headline about this stock in the window. Click it to read the story.",
+  "Avg daily $ traded": "The average dollar value traded each day over the last 20 sessions: how easy the stock is to buy and sell.",
+  "Who traded (biggest first)": "The insiders who traded, largest first, with their titles: + is what they bought, − what they sold. Dir = director, 10% = owns 10% or more of the company.",
+  "Bought": "The total value of open-market purchases by insiders filed in the window (SEC Form 4, transaction code P).",
+  "Sold": "The total value of open-market sales by insiders filed in the window (SEC Form 4, transaction code S).",
+  "Insiders": "How many different insiders traded: buyers, sellers or both, following the switch above. Three or more is called a cluster and is shown in colour.",
+  "Avg buy price": "The average price insiders paid: the total bought divided by the shares bought.",
+  "Last filed": "The date of the newest filing in the window. Insiders must file a Form 4 within 2 business days of trading.",
+  "Change since": "The stock's move from the close on the day of the first filing in the window to the latest price.",
+  "Filed": "When the Form 4 was filed with the SEC (Eastern time). Insiders must file within 2 business days of trading.",
+  "Insider": "The person or fund that traded.",
+  "Title": "Their role at the company: CEO, CFO, Dir (director), 10% (owns 10% or more), COB (chair of the board) and so on.",
+  "Trade": "A buy or a sale on the open market.",
+  "Transaction": "The kind of trade: a buy or sale on the open market, an option exercise, a grant or award, a gift, tax withholding (shares kept back to pay tax), or a sale back to the company.",
+  "insL:Price": "The price per share in this filing (an average if it covered several trades).",
+  "insTS:Price": "The price per share in this filing (an average if it covered several trades).",
+  "insL:Shares": "Shares bought or sold in this filing.",
+  "insTS:Shares": "Shares in this transaction.",
+  "insL:Value": "The price times the shares.",
+  "insTS:Value": "The price times the shares.",
+  "Stake change": "How much this trade changed the insider's holding, in percent. “New” means it was their first purchase.",
+  "Owned after": "Shares the insider owned after this transaction, and how much the transaction changed their holding.",
+  "Holder": "The institution or person holding the shares.",
+  "Type": "Institution: a fund manager that files a 13F report every quarter. Otherwise the insider's role (officer, director or owner of 10% or more).",
+  "holdT:Shares": "Shares held: at the quarter's end for institutions, at their latest Form 4 for insiders.",
+  "% of company": "Shares held divided by all shares outstanding.",
+  "Value at today's price": "Shares held times today's price.",
+  "holdT:Change": "Institutions: shares added or cut since the quarter before, and the change in percent. Insiders: their latest transaction.",
+  "As of": "Institutions: the quarter-end date of their 13F report. Insiders: the date of their latest Form 4.",
+  "Period": "The quarter or fiscal year the estimates are for, with the month it ends; the next report shows its date.",
+  "Earnings / share": "Wall Street's average estimate of earnings per share for the period, with the lowest and highest estimates.",
+  "Year before": "Earnings per share in the same period a year earlier.",
+  "Revenue": "Wall Street's average revenue estimate for the period, with the lowest and highest estimates.",
+  "Analysts": "How many analysts' estimates are averaged.",
+  "Date": "When the firm published the call.",
+  "Firm": "The bank or research firm.",
+  "Call": "What the firm did: an upgrade, a downgrade, starting coverage, or keeping or repeating its rating.",
+  "Rating": "The firm's rating. Buy, Overweight and Outperform mean it expects the stock to beat the market; Hold, Neutral and Market Perform, to keep pace; Sell and Underweight, to lag.",
+  "Target": "The firm's 12-month price target; the faded number is its previous target.",
+  "Year set": "The year the targets were set.",
+  "Targets": "How many 12-month price targets were set that year.",
+  "Typical target vs price": "The middle target that year, against the price on the day it was set.",
+  "Typical move, next 12 months": "How much the stock actually moved in the 12 months after each target (the middle value).",
+  "Reached within 12 months": "How often the stock hit the target at some point within 12 months.",
+  "Reports": "How many past reports are in this group.",
+  "7 days before": "The average move over the 7 trading days before the report.",
+  "Reaction": "The move from the last close before the report to the first close after it.",
+  "7 days after": "The average move over the 7 trading days after the reaction.",
+  "Report": "The report date, and whether it came before the open or after the close.",
+  "Result": "Whether earnings per share beat or missed Wall Street's estimate, and by how much.",
+  "Total": "The total move over those 7 trading days.",
+  "7 trading days before the news": "Each day's move in the 7 trading days before the report, from −7 (seven days before) to −1 (the last close before it).",
+  "7 trading days after": "Each day's move in the 7 trading days after the reaction, from +1 to +7.",
+});
+function tipHeads(root) {
+  const ths = root && root.tagName === 'TH' ? [root] : (root || document).querySelectorAll('th');
+  for (const th of ths) {
+    if (th.dataset.tipped || th.children.length) continue;               // headings with their own markup keep it
+    th.dataset.tipped = '1';
+    const label = th.textContent.trim(), t = th.closest('table');
+    const tip = (t && t.id && TIPS[t.id + ':' + label]) || TIPS[label]
+      || (/ when it…$/.test(label) ? 'Past reports grouped by whether earnings beat or missed Wall Street\'s estimate.' : '');
+    if (tip) th.innerHTML = tipSpan(label, tip);
+  }
+}
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.tagName === 'TH' || n.querySelector('th'))) tipHeads(n); })
+  .observe(document.documentElement, {childList: true, subtree: true});
+tipHeads();
