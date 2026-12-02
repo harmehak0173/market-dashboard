@@ -325,11 +325,12 @@ function liveWhen(iso) {
 
 function liveChip(c) {
   const v = c.q ? S.live.chg[c.q] : null, cls = v > 0 ? 'up' : v < 0 ? 'down' : '';
-  const inner = `${esc(c.s)}${c.lab ? `<span class="ex">${esc(c.lab)}</span>` : ''}<span class="lc ${cls}" data-q="${esc(c.q || '')}">${v == null ? '' : pctTxt(v)}</span>`;
+  const inner = `${esc(symLabel(c.s))}${c.lab ? `<span class="ex">${esc(c.lab)}</span>` : ''}<span class="lc ${cls}" data-q="${esc(c.q || '')}">${v == null ? '' : pctTxt(v)}</span>`;
   const attrs = `class="schip${c.w ? ' w' : ''}" data-about="${esc(c.q || '')}" data-label="${esc(c.s)}"`;
-  if (!c.href) return `<span ${attrs}>${inner}</span>`;
-  const ext = c.href.startsWith('http');
-  return `<a ${attrs} href="${ext ? esc(c.href) : stockHref(c.s)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${inner}</a>`;
+  const ix = INDEX_INFO[c.s], href = c.href || (ix && ix[1] ? stockHref(c.s) : null);   // an index opens its fund (2026-12-01)
+  if (!href) return `<span ${attrs}>${inner}</span>`;
+  const ext = href.startsWith('http');
+  return `<a ${attrs} href="${ext ? esc(href) : stockHref(c.s)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${inner}</a>`;
 }
 
 function liveRow(it, fresh) {

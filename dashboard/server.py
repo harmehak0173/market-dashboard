@@ -48,7 +48,9 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
+from urllib.parse import quote as urlquote, unquote
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -729,9 +731,24 @@ app = FastAPI(title="Stock Analysis Dashboard", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+# Endpoints that take a symbol in their path. A symbol no US exchange lists (a Yahoo index like ^GSPC, a private
+# company like OPAI.PVT) gets one clean 404 here instead of each endpoint failing on Alpaca's 400 (2026-12-01).
+SYM_API = re.compile(r"^/api/(?:stock|term|options|ivrank|news|bars|details|quote|insiders|odds|earnreact|holders|signal"
+                     r"|fundamentals|profile|analysts)/([^/]+)$")
+
+
 @app.middleware("http")
 async def touch(request: Request, call_next):
     LAST_USE[0] = time.time()
+    m = SYM_API.match(request.url.path)
+    if m:
+        s = unquote(m.group(1)).strip().upper()
+        try:
+            known = await run_in_threadpool(assets)
+        except Exception:
+            known = None
+        if known and len(known) > 1000 and s not in known:
+            return JSONResponse({"detail": f"Unknown symbol {s}"}, status_code=404)
     resp = await call_next(request)
     if not request.url.path.startswith("/api/"):
         # Pages, CSS and JS: always revalidate (cheap 304) so an update shows up without a hard refresh.
@@ -755,8 +772,19 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+# Market indexes that news sources tag stories with (Yahoo: ^GSPC, ^IXIC ...). An index can't be bought and Alpaca has
+# no index data, so an index page opens the fund that tracks it (2026-12-01); None = no close fund, shown as a label
+# only. The same list, with names, is INDEX_INFO in static/common.js.
+INDEX_ETF = {"^GSPC": "SPY", "^SPX": "SPY", "^IXIC": "QQQ", "^NDX": "QQQ", "^DJI": "DIA", "^RUT": "IWM",
+             "^VIX": None, "^TNX": None, "^GSPTSE": None}
+
+
 @app.get("/stock/{sym}")
-def stock_page(sym: str):
+def stock_page(sym: str, request: Request):
+    s = sym.strip().upper()
+    if INDEX_ETF.get(s):
+        days = request.query_params.get("days", "7")
+        return RedirectResponse(f"/stock/{INDEX_ETF[s]}?days={urlquote(days)}&from={urlquote(s)}", status_code=307)
     return FileResponse(STATIC / "stock.html")
 
 
@@ -1405,6 +1433,7 @@ def stock_news(sym: str, days: int = 30):
             got.append([])
     since_s = w["since"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fund = is_fund(sym)
+    known = assets()
     out = []
     for n in merge_news(*got):
         if (n.get("created_at") or "") < since_s:
@@ -1412,6 +1441,7 @@ def stock_news(sym: str, days: int = 30):
         if fund and not re.search(rf"\b{re.escape(sym)}\b|\bETF\b|\bfund\b", n["headline"], re.I):
             continue                                         # fund tickers collide with foreign listings (QQQ = Questcorp Mining)
         c = classify(n)
+        c["symbols"] = [s for s in c.get("symbols") or [] if s in known or s in INDEX_ETF]   # no private (.PVT), foreign
         c["source"] = "Benzinga" if (n.get("source") or "").lower() == "benzinga" and not n.get("via") else n.get("source")
         c["via"], c["approx"], c["video"] = n.get("via") or "Alpaca", bool(n.get("approx")), bool(n.get("video"))
         out.append(c)
@@ -2866,7 +2896,8 @@ def quotes(symbols: str = "", more: str = "", focus: str = ""):
     watchlist), then `more`; at most 30 are streamed."""
     def parse(x):
         return [s.strip().upper() for s in x.split(",") if s.strip()][:80]
-    f, a, b = parse(focus)[:3], parse(symbols), parse(more)
+    known = assets()                                         # an unknown symbol must not reach the IEX stream's subscription
+    f, a, b = ([s for s in xs if s in known] for xs in (parse(focus)[:3], parse(symbols), parse(more)))
     prices.need(f, 0)
     prices.need(a, 1)
     prices.need(b, 2)

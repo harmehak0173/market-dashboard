@@ -432,6 +432,8 @@ class LiveNews:
                     out.append({"s": s, "lab": "TSX", "q": yahoo_symbol("TSX", s), "m": "CA", "w": False,
                                 "href": f"https://money.tmx.com/en/quote/{s}", "top": True})
                 continue
+            if names and s not in names and not s.startswith("^"):
+                continue                                      # not a US listing (private .PVT, foreign, crypto): no chip
             ca = s in u.ca_us
             out.append({"s": s, "lab": "CA" if ca else "", "q": s if s in names else "", "m": "CA" if ca else "US",
                         "w": s in watch, "href": f"/stock/{s}" if s in names else None,

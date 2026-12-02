@@ -591,6 +591,9 @@ table.t tbody tr:hover, .wl-r:hover, .lv:hover, .lean-row:hover { background: va
 .hold-scroll { max-height: 560px; overflow-y: auto; }
 #holdT .col-buy { display: none; }                 /* "Bought at": the Insiders view only (2026-12-01) */
 #holdT.ins-view .col-buy { display: table-cell; }
+.idx-note { margin-top: 10px; font-size: 13px; }            /* index -> fund note, unlisted symbols (2026-12-01) */
+.idx-note a { color: var(--accent); }
+body.unlisted .wrap > :not(:first-child), body.unlisted #px, body.unlisted #pxchg, body.unlisted #watch, body.unlisted #about { display: none; }
 #holdKind button .faint { font-weight: 400; margin-left: 2px; }
 .paths.one { grid-template-columns: 1fr; }
 

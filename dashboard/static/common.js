@@ -68,8 +68,25 @@ const etFmt = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', mo
 const etDay = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric'});
 const when = iso => iso ? etFmt.format(new Date(iso)) : '';
 const dayLabel = isoDate => etDay.format(new Date(isoDate + 'T12:00:00-05:00'));
-const stockHref = sym => `/stock/${encodeURIComponent(sym)}?days=${getDays()}`;
-const symLink = sym => `<a href="${stockHref(sym)}">${esc(sym)}</a>`;
+// Market indexes that news sources tag stories with (2026-12-01): [name, the fund that tracks it, how to describe the
+// fund]. An index can't be bought and the dashboard's prices cover stocks and funds, so a link opens the fund; an index
+// without one is a plain label. The server redirects /stock/^GSPC the same way (INDEX_ETF in dashboard/server.py).
+const INDEX_INFO = {'^GSPC': ['S&P 500', 'SPY'], '^SPX': ['S&P 500', 'SPY'],
+  '^IXIC': ['Nasdaq Composite', 'QQQ', "the most-traded Nasdaq fund. It tracks the Nasdaq-100, the Composite's 100 largest non-financial companies"],
+  '^NDX': ['Nasdaq-100', 'QQQ'], '^DJI': ['Dow Jones Industrial Average', 'DIA'], '^RUT': ['Russell 2000', 'IWM'],
+  '^VIX': ['VIX volatility index'], '^TNX': ['10-year Treasury yield'], '^GSPTSE': ['S&P/TSX Composite']};
+const symLabel = s => INDEX_INFO[s] ? INDEX_INFO[s][0] : s;
+const stockHref = sym => {
+  const to = (INDEX_INFO[sym] && INDEX_INFO[sym][1]) || sym;
+  return `/stock/${encodeURIComponent(to)}?days=${getDays()}` + (to !== sym ? '&from=' + encodeURIComponent(sym) : '');
+};
+const symLink = sym => `<a href="${stockHref(sym)}">${esc(symLabel(sym))}</a>`;
+function symChip(s) {                                      // a ticker chip in a headline
+  const ix = INDEX_INFO[s];
+  if (ix && !ix[1]) return `<span class="schip">${esc(ix[0])}</span>`;
+  const tip = ix ? ` data-tip-h="${esc(ix[0])}" data-tip="${esc(`An index can't be bought; this opens ${ix[1]}, ${ix[2] || 'the fund that tracks it'}.`)}"` : '';
+  return `<a class="schip" href="${stockHref(s)}"${tip}>${esc(symLabel(s))}</a>`;
+}
 
 function toast(msg, ms = 2600) {
   let t = document.querySelector('.toast');
@@ -302,11 +319,11 @@ const lqLive = () => LQ.last && Date.now() - LQ.last < 30000;
 const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours', closed: 'Market closed'};
 // Where a price came from (2026-12-01): IEX in real time, or a newer trade ~15 minutes late from every US exchange
 // ("sip") or the overnight session, 8 pm - 4 am ET ("overnight"). The server picks the newest of the three.
-const SRC_WORD = {stream: 'IEX, real time', snapshot: 'IEX, real time', sip: 'all exchanges, ~15 min delayed',
-  overnight: 'overnight session, ~15 min delayed'};
+const SRC_WORD = {stream: 'live price (IEX, real time)', snapshot: 'live price (IEX, real time)',
+  sip: 'price from all exchanges, ~15 min delayed', overnight: 'overnight price, ~15 min delayed'};
 function pxWords(session) {                                // the main page's one-line summary of its prices
   const s = new Set(Object.values(LQ.data).map(q => q.src));
-  if (s.has('overnight')) return 'overnight trading, prices ~15 min delayed';
+  if (s.has('overnight')) return 'overnight prices, ~15 min delayed';
   if (session === 'open') return 'live prices (IEX)';
   return s.has('sip') ? 'latest trades, up to ~15 min delayed' : 'last trades';
 }

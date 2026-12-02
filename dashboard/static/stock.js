@@ -388,13 +388,36 @@ $('drawList').onclick = e => {
 };
 
 // ---------------------------------------------------------------- info
+// Opened from an index (^GSPC opens SPY, 2026-12-01): say so at the top of the fund's page.
+const FROM_INDEX = new URLSearchParams(location.search).get('from');
+if (FROM_INDEX && INDEX_INFO[FROM_INDEX] && INDEX_INFO[FROM_INDEX][1] === SYM) {
+  const ix = INDEX_INFO[FROM_INDEX];
+  $('idxNote').innerHTML = `You opened <b>${esc(FROM_INDEX)}</b>, the ${esc(ix[0])} index. An index can't be bought, so this page
+    shows <b>${esc(SYM)}</b>, ${esc(ix[2] || 'the fund that tracks it')}.`;
+  $('idxNote').hidden = false;
+}
+// A symbol no US exchange lists (2026-12-01): one plain message instead of a page of failed cards.
+function notListed() {
+  document.body.classList.add('unlisted');
+  $('sym').textContent = SYM;
+  $('status').textContent = 'Not a US-listed stock or fund';
+  const ix = INDEX_INFO[SYM];
+  $('idxNote').innerHTML = (ix ? `<b>${esc(SYM)}</b> is the ${esc(ix[0])}. It isn't a stock or fund, so there's no page for it here.`
+    : /\.PVT$/.test(SYM) ? `<b>${esc(SYM)}</b> is how Yahoo Finance tags a private company: it has no shares on a stock exchange, so there are no prices to show.`
+    : `No US exchange lists <b>${esc(SYM)}</b>. It may be a private company, a foreign or delisted stock, or a typo.`)
+    + ' Search for a company above, or go back to the <a href="/">main page</a>.';
+  $('idxNote').hidden = false;
+}
 async function loadInfo() {
   $('status').textContent = S.info ? `Updating to ${TF_WORDS[getDays()]}…` : 'Loading…';
   document.body.classList.add('busy');
   $('busy').textContent = `Loading ${TF_WORDS[getDays()]}…`;
   let d;
   try { d = await api(`/api/stock/${encodeURIComponent(SYM)}?days=${getDays()}`); }
-  catch (e) { $('status').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('sym').textContent = SYM; return; }
+  catch (e) {
+    if (/^Unknown symbol/.test(e.message)) return notListed();
+    $('status').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('sym').textContent = SYM; return;
+  }
   finally { document.body.classList.remove('busy'); }
   S.info = d;
   drawInsider();                                           // the insider list follows the window (needs S.info)
@@ -486,8 +509,8 @@ LQ.listeners.push(r => {
     b.className = 'livebadge ' + (night ? 'ext' : s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
   }
   if (!document.body.classList.contains('busy'))            // "Updating to 30 days…" stays until the new window is in
-    $('status').textContent = `${SESSION_WORD[r.session] || ''} · price: ${SRC_WORD[q.src] || 'IEX, real time'}${q.t ? ', last trade ' + hmNY(q.t) + ' ET' : ''}`
-      + (S.info ? ' · other numbers as of ' + dayLabel(S.info.last) + ', ~15 min delayed' : '');
+    $('status').textContent = `${SESSION_WORD[r.session] || ''} · ${SRC_WORD[q.src] || SRC_WORD.stream}`   // the badge shows the trade time
+      + (S.info ? ' · other numbers as of ' + dayLabel(S.info.last) + (r.session === 'open' ? ', ~15 min delayed' : '') : '');
   drawQuote();                                             // market cap and P/E follow the live price
 });
 
@@ -501,7 +524,7 @@ function drawNews() {
   const items = d.items.filter(n => (S.tag === 'All' || n.tag === S.tag) && (S.tone === 'all' || (S.tone === 'p' ? n.tone > 0 : n.tone < 0)));
   $('news').innerHTML = items.map(n => `<div class="feed-item"><div class="time">${n.approx ? '~' : ''}${when(n.time)}<div class="src">${esc(n.source || n.via)}</div></div>
     <div><div class="h"><a href="${esc(n.url)}" target="_blank" rel="noopener">${n.video ? '▶ ' : ''}${esc(n.headline)}</a></div>
-    <div class="meta"><span class="tag">${esc(n.tag)}</span>${(n.symbols || []).filter(s => s !== d.sym).slice(0, 5).map(s => `<a class="schip" href="${stockHref(s)}">${esc(s)}</a>`).join('')}</div></div></div>`).join('')
+    <div class="meta"><span class="tag">${esc(n.tag)}</span>${(n.symbols || []).filter(s => s !== d.sym).slice(0, 5).map(symChip).join('')}</div></div></div>`).join('')
     || '<div class="empty">No headlines in this window.</div>';
 }
 
