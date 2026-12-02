@@ -503,7 +503,7 @@ table.opt th[title] { cursor: default; }
 @media (max-width: 700px) { .dt-cols, .dt-cols.fund { grid-template-columns: 1fr; } .dd-menu { width: 260px; } }
 
 /* ===================================================================== design system (2026-12-01)
-   The user: "Our design/color schema/font is not good", after the coloured title bars felt "AI generated".
+   A neutral, professional look that replaced the earlier coloured title bars.
    What the leading products do now (research 2026-12-01): neutral greys with no blue tint, 1px borders, no shadows on
    panels, sentence-case labels, one accent, colour kept for data. Sources for the values:
      greys: TradingView's live CSS (#131313 panels, neutral dividers) and Vercel Geist (text #ededed / #a1a1a1)

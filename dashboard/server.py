@@ -1,11 +1,11 @@
-"""Market dashboard: a small web app that runs on this laptop only (http://127.0.0.1:8765).
-Built 2026-11-23 at the user's request: a professional dashboard of the latest market-moving news
+"""Stock Analysis Dashboard: a small web app that runs on your own computer only (http://127.0.0.1:8765).
+Built 2026-11-23: a professional dashboard of the latest market-moving news
 with the move options are priced for, stocks leaning up and leaning down, a watchlist editable from
 the page, a clickable history page per stock, and a 1-day / 7-day / 30-day / 90-day / 1-year window.
 
-Start it with the Desktop icon "Trading News Dashboard" (scripts/news_dashboard.py), or:
+Start it with scripts/news_dashboard.py --open (a desktop shortcut can run it), or:
     .venv\\Scripts\\python.exe -m uvicorn dashboard.server:app --host 127.0.0.1 --port 8765
-It stops by itself after 90 minutes without use.
+It stops by itself after 6 hours without use.
 
 Data: Alpaca (full-market prices ~16 minutes delayed on the free plan, plus real-time IEX trades for the live
 prices; options; Benzinga news; company list) using the keys in .env; Yahoo (earnings dates, company descriptions,
@@ -21,7 +21,7 @@ Definitions used on the page:
     the report). The stock ends inside +/- this range a bit more than half the time.
   - Lean score (-4 to +4): tone of the window's headlines (+/-2 at most) plus analyst upgrades/
     downgrades and price-target changes (+/-2 at most). The three trend signals it also had (price vs
-    50-day average, 50-day vs 200-day, 3-month return) were removed on 2026-11-24 at the user's request:
+    50-day average, 50-day vs 200-day, 3-month return) were removed on 2026-11-24:
     over 2017-2026 they did not predict returns (scripts/lean_backtest.py, scripts/odds_research.py).
     The headline part didn't either in its shorter test (May-Nov 2026).
 """
@@ -725,7 +725,7 @@ def earnings_now() -> dict:
 
 
 # ----------------------------------------------------------------------------- app
-app = FastAPI(title="Market dashboard", docs_url=None, redoc_url=None)
+app = FastAPI(title="Stock Analysis Dashboard", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -1049,7 +1049,7 @@ def term(sym: str):
 
 
 # ----------------------------------------------------------------------------- option chain (2026-12-01)
-# The user asked "Is there a possibility to incorporate things related to options trading?". Alpaca's free options
+# Option chains. Alpaca's free options
 # feed (indicative prices) gives bid/ask, last trade, the day's volume, implied volatility and the Greeks per contract;
 # its contract list adds open interest (as of the last report). One expiry at a time, strikes within 15% of the price.
 def option_expiries(sym: str, spot: float) -> list[str]:
@@ -1598,7 +1598,7 @@ def quote(sym: str):
 
 # ----------------------------------------------------------------------------- insider filings
 OI_URL = "http://openinsider.com/screener"
-OI_UA = {"User-Agent": "TradingDashboard-research/1.0"}
+OI_UA = {"User-Agent": "StockAnalysisDashboard/1.0"}
 OI_BASE = {"s": "", "o": "", "pl": "", "ph": "", "ll": "", "lh": "", "fd": "-1", "fdr": "", "td": "0", "tdr": "",
            "fdlyl": "", "fdlyh": "", "daysago": "", "xp": "", "xs": "", "vl": "", "vh": "", "ocl": "", "och": "",
            "sic1": "-1", "sicl": "100", "sich": "9999", "grp": "0", "nfl": "", "nfh": "", "nil": "", "nih": "", "nol": "",
@@ -2434,7 +2434,7 @@ def signals():
             out[s] = bounce_signal(s)
         except Exception as e:
             out[s] = {"error": str(e)}
-    try:                                                     # the user trades the QQQ signals in QLD (2x), from 2026-11-25
+    try:                                                     # the same QQQ signals traded in QLD (2x QQQ)
         lev = bounce_on(completed(ohlc_daily("QQQ")), completed(ohlc_daily("QLD"))["c"], 0.0002)
         live = live_range("QLD") if out.get("QQQ", {}).get("market_open") else None
         out["QQQ"]["lever"] = {"sym": "QLD", **lev, "live": live}
@@ -2467,7 +2467,7 @@ def signal_for(sym: str):
 FUND_FILE = ROOT / "data" / "odds" / "fundamentals.json"
 SI_FILE = ROOT / "data" / "odds" / "short_interest.json"
 FINRA_API = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"
-FINRA_HEAD = {"User-Agent": "TradingDashboard-research/1.0", "Accept": "application/json", "Content-Type": "application/json"}
+FINRA_HEAD = {"User-Agent": "StockAnalysisDashboard/1.0", "Accept": "application/json", "Content-Type": "application/json"}
 
 
 def json_file(path: Path):
@@ -2573,7 +2573,7 @@ def fundamentals(sym: str):
 
 
 # ----------------------------------------------------------------------------- what each company does (2026-11-27)
-# The user asked for "a short summary of each stock about what that stock is about". Yahoo's business description,
+# A short summary of what each company does: Yahoo's business description,
 # cut to a sentence or two (dashboard/company.py), saved in data/news/profiles.json and refreshed every 30 days.
 PROFILE_FILE = STORE / "profiles.json"
 _prof = {"d": None, "lock": threading.Lock(), "dirty": False}
@@ -2672,8 +2672,8 @@ def get_profile(sym: str):
 
 
 # ----------------------------------------------------------------------------- Wall Street analysts (2026-11-27)
-# The user asked for "the analysts predictions or the company predictions about the stock price like of Wall Street
-# Analysts for dell". Yahoo's consensus and each firm's calls, how past targets on the stock turned out, and the
+# What Wall Street analysts and the company itself expect:
+# Yahoo's consensus and each firm's calls, how past targets on the stock turned out, and the
 # company's own forecasts from headlines. Shown as information; not tested as a buy/sell signal.
 def split_daily(sym: str) -> pd.DataFrame:
     """Daily high/low/close since 2016 adjusted for splits only, to compare with analysts' dollar targets."""

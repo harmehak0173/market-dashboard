@@ -1,4 +1,4 @@
-"""Live prices (added 2026-12-01: the user said the dashboard's prices were behind).
+"""Live prices (added 2026-12-01, so the dashboard keeps up with the market).
 
 Alpaca's free plan delays full-market (SIP) data by 15 minutes but sends real-time trades from the IEX exchange: over
 one WebSocket for up to 30 symbols at a time (checked 2026-12-01: a 31st symbol gets "symbol limit exceeded"), and as

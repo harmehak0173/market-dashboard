@@ -1,5 +1,4 @@
-"""Live news for the main page (added 2026-11-27, when the user asked "is it possible to fetch the news of the top
-stocks in these markets at speed?" for the US and Canadian markets).
+"""Live news for the main page (added 2026-11-27): headlines on the top US and Canadian stocks within seconds.
 
 Sources
   - US, plus the big Canadian companies that also trade in New York: Alpaca's real-time news stream, which carries
@@ -41,8 +40,8 @@ CISION = "https://www.newswire.ca/rss/news-releases-list.rss"
 WIKI = {"sp100": "https://en.wikipedia.org/wiki/S%26P_100",
         "ndx": "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies",
         "tsx60": "https://en.wikipedia.org/wiki/S%26P/TSX_60"}
-WIKI_UA = {"User-Agent": "TradingDashboard-research/1.0 (local market dashboard)"}
-RSS_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TradingDashboard/1.0"}
+WIKI_UA = {"User-Agent": "StockAnalysisDashboard/1.0 (local stock analysis dashboard)"}
+RSS_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StockAnalysisDashboard/1.0"}
 KEEP = 3000                                                   # headlines kept in memory (about a day)
 
 # S&P/TSX 60 members whose shares also trade in New York under a different symbol (TSX -> US), and members that

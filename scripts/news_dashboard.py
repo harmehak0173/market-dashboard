@@ -1,4 +1,4 @@
-"""Opens the market dashboard (dashboard/server.py) in your browser, starting it first if needed.
+"""Opens the Stock Analysis Dashboard (dashboard/server.py) in your browser, starting it first if needed.
 A desktop shortcut can run this file with pythonw.exe and --open.
 
     .venv\\Scripts\\python.exe scripts\\news_dashboard.py --open      start (if needed) and open the page
@@ -75,7 +75,7 @@ def main() -> None:
         print(msg)
         if os.name == "nt" and sys.executable.lower().endswith("pythonw.exe"):
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0, msg, "Market Dashboard", 0x10)
+            ctypes.windll.user32.MessageBoxW(0, msg, "Stock Analysis Dashboard", 0x10)
         sys.exit(1)
     print("Dashboard running at", URL)
     if a.open or len(sys.argv) == 1:

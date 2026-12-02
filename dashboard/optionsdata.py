@@ -1,4 +1,4 @@
-"""Options data for the dashboard, added 2026-12-01 when the user asked for:
+"""Options data for the dashboard (added 2026-12-01):
 1. Unusual options activity: contracts trading far more than their open interest today (the usual measure; it does
    not show whether a trade was a buy or a sell, and hedges and spreads look the same as bets).
 2. "Is the option cheap or expensive?": today's implied volatility against its own history. Alpaca's free plan keeps

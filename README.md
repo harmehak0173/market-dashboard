@@ -1,4 +1,4 @@
-# Market Dashboard
+# Stock Analysis Dashboard
 
 A stock-market dashboard that runs on your own computer. It brings live prices, news from several sources within seconds, insider trades, options data and a detailed page for every stock into one place. Behind it is a research project that tested dozens of trading ideas on 10–26 years of market data. Only one rule survived: the **weak-close bounce on QQQ**, described below with its full record.
 
@@ -28,6 +28,7 @@ It uses free data: an [Alpaca](https://alpaca.markets) account for prices and ne
 - [Research results in data/odds](#research-results-in-dataodds)
 - [Limitations](#limitations)
 - [Disclaimer](#disclaimer)
+- [License](#license)
 
 ## Highlights
 
@@ -287,8 +288,8 @@ Every card has its own endpoint, so cards load independently:
 ## Setup
 
 ```bash
-git clone https://github.com/harmehak0173/market-dashboard.git
-cd market-dashboard
+git clone https://github.com/harmehak0173/stock-analysis-dashboard.git
+cd stock-analysis-dashboard
 python -m venv .venv
 .venv\Scripts\activate            # Windows
 # source .venv/bin/activate       # macOS / Linux
@@ -395,3 +396,7 @@ Without these files, the cards still work but leave out those comparisons.
 ## Disclaimer
 
 This project is for information and education. Nothing in it is investment advice. Trading is risky, and past results, including the backtests above, don't guarantee future ones. Data can be delayed, incomplete or wrong, so check prices with your broker before you trade.
+
+## License
+
+[MIT](LICENSE). The bundled TradingView Lightweight Charts 4.2.0 (`dashboard/static/lightweight-charts.js`) is © TradingView, Inc., under the Apache License 2.0.

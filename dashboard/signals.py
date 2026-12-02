@@ -4,7 +4,7 @@
 Lean score (-4 to +4): tone of the window's headlines (+/-2 at most) plus analyst upgrades/downgrades
 and price-target changes (+/-2 at most).
 Until 2026-11-24 it also counted three trend signals (price vs 50-day average, 50-day vs 200-day
-average, 3-month return; +/-1 each, so -7 to +7). They were removed at the user's request because
+average, 3-month return; +/-1 each, so -7 to +7). They were removed because
 over 2017-2026 they did not predict the next week, month or 3 months (scripts/lean_backtest.py
 Part A, scripts/odds_research.py). lean_backtest.py's Part B used the old 7-point score.
 """

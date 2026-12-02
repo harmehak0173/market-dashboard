@@ -4,7 +4,7 @@ const SYM = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop(
 const RANGES = [['1D', 'Today'], ['5D', '5 days'], ['1M', '1 month'], ['6M', '6 months'], ['1Y', '1 year'], ['5Y', '5 years']];
 const TAGS = ['All', 'Deal', 'Probe / legal', 'Leadership', 'Analyst', 'Results / guidance', 'Rules / approvals', 'Other'];
 const S = {info: null, tag: 'All', range: localStorageGet('range') || '1Y', daily: null};
-document.title = SYM + ' · Market Dashboard';
+document.title = SYM + ' · Stock Analysis Dashboard';
 $('home').href = '/?days=' + getDays();
 
 timeframe($('tf'), () => { $('home').href = '/?days=' + getDays(); loadInfo().then(() => drawInsider()); loadNews(); });
@@ -728,7 +728,7 @@ const shs = x => x == null ? '—' : x >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : x >
   : x >= 1e3 ? (x / 1e3).toFixed(0) + 'K' : String(Math.round(x));
 const pctN = (x, d = 1) => x == null ? '—' : (x * 100).toFixed(d) + '%';
 
-// Big holders (2026-12-01; the user: "It should display all the big holders in the company"): every institution in the
+// Big holders (2026-12-01): every institution in the
 // latest quarter's 13F filings and every insider with a reported position, in one list, largest first.
 S.holdKind = 'all';
 async function loadHolders() {

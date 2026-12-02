@@ -1,8 +1,8 @@
-"""Company facts for the stock pages (added 2026-11-27 at the user's request):
-  - "a short summary of each stock about what that stock is about": the company's own business description from
+"""Company facts for the stock pages (added 2026-11-27):
+  - A short summary of what each company does: the company's own business description from
     Yahoo Finance, cut to its first sentence or two, plus sector, industry, headquarters, staff and website. Funds get
     a plain-English line (Yahoo's fund texts are legal boilerplate).
-  - "the analysts predictions or the company predictions about the stock price, like of Wall Street analysts":
+  - What Wall Street analysts and the company itself expect:
     Yahoo's analyst consensus (price targets, ratings, earnings and revenue estimates, each firm's latest call), a
     track record of the past price targets on that stock, and the company's own forecasts ("guidance") from
     Benzinga headlines.

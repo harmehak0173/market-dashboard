@@ -1,4 +1,4 @@
-"""More headlines per stock (added 2026-12-01). The user said Yahoo shows far more news than the dashboard: in the 24 hours
+"""More headlines per stock (added 2026-12-01). Yahoo shows far more news than Alpaca's feed alone: in the 24 hours
 before 12:30 pm ET on 2026-12-01, Alpaca's Benzinga feed had 1 TSLA headline, Yahoo's news API 65 (Motley Fool, Barron's,
 Yahoo Finance, MT Newswires, GuruFocus, 24/7 Wall St., Stocktwits ...) and Nasdaq's news feed another 50 (Zacks,
 Fintel, RTTNews ...). This module reads Yahoo and Nasdaq and merges them with Benzinga, dropping repeated stories.
