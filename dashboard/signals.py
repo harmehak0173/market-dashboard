@@ -74,22 +74,33 @@ def classify(n: dict) -> dict:
             "symbols": syms, "slice": n.get("_slice", 0), "tag": tag, "tone": tone, "analyst": analyst, "big": bool(BIG.search(h))}
 
 
-def lean(m: dict, news_items: list[dict]) -> dict:
+def lean(m: dict, news_items: list[dict], detail: bool = False) -> dict:
     """News lean for one stock: -4 (all negative) to +4 (all positive), with the reasons.
-    m only needs "sym". The trend signals were removed on 2026-11-24 (see the module note)."""
+    m only needs "sym". The trend signals were removed on 2026-11-24 (see the module note).
+    detail=True (the stock page) adds the headlines behind the score and the counts for each half (2026-12-02)."""
     score, why = 0, []
     mine = [n for n in news_items if m["sym"] in n["symbols"] and len(n["symbols"]) <= 3]
     t = max(-2, min(2, sum(n["tone"] for n in mine if not n["analyst"])))
     a = max(-2, min(2, sum(n["analyst"] for n in mine)))
+    news_pos = sum(1 for n in mine if n["tone"] > 0 and not n["analyst"])
+    news_neg = sum(1 for n in mine if n["tone"] < 0 and not n["analyst"])
+    raises, cuts = sum(1 for n in mine if n["analyst"] > 0), sum(1 for n in mine if n["analyst"] < 0)
     if t:
         score += t
-        why.append(("positive" if t > 0 else "negative") + f" news ({sum(1 for n in mine if n['tone'] and not n['analyst'])})")
+        why.append(f"news: {news_pos} positive, {news_neg} negative")
     if a:
         score += a
-        why.append("analysts " + ("raising" if a > 0 else "cutting"))
+        why.append(f"analysts: {raises} raising, {cuts} cutting")
     pos = sum(1 for n in mine if n["tone"] > 0)          # used to order ties in the lists
     neg = sum(1 for n in mine if n["tone"] < 0)
-    return {"score": score, "why": why, "pos": pos, "neg": neg}
+    out = {"score": score, "why": why, "pos": pos, "neg": neg}
+    if detail:
+        scored = sorted((n for n in mine if n["tone"] or n["analyst"]), key=lambda n: n.get("time") or "", reverse=True)
+        out.update({"tone_pts": t, "analyst_pts": a, "news_pos": news_pos, "news_neg": news_neg, "raises": raises, "cuts": cuts,
+                    "neutral": len(mine) - len(scored), "n": len(mine),
+                    "items": [{"h": n["headline"], "u": n.get("url"), "t": n.get("time"), "src": n.get("source"),
+                               "tone": n["tone"], "analyst": n["analyst"]} for n in scored[:60]]})
+    return out
 
 
 # Insider filings (Form 4): who counts as an insider worth following. Same rules as scripts/insider_backtest.py.

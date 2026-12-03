@@ -1035,7 +1035,7 @@ def stock(sym: str, days: int = 30):
     items = [classify(n) for n in news_job.result()]
     if fund:                                                 # fund tickers collide with foreign listings (QQQ = Questcorp Mining)
         items = [n for n in items if re.search(rf"\b{re.escape(sym)}\b|\bETF\b|\bfund\b", n["headline"], re.I)]
-    l = lean(m, items) if m else {"score": None, "why": []}
+    l = lean(m, items, detail=True) if m else {"score": None, "why": []}
     ed, earn_wait = earnings_now().get(sym), False
     if not ed and earn_job:
         try:                                                 # Yahoo can take 15 s right after a restart: don't hold the page
@@ -1106,9 +1106,10 @@ def _occ(s: str) -> tuple[float, str]:
 
 @app.get("/api/options/{sym}")
 @priority(1.2)
-def options_chain(sym: str, exp: str = ""):
-    """Calls and puts for one expiry (default: the one closest to 30 days out) within 15% of the price, with what the
-    options price in. Prices are Alpaca's free indicative feed: close to, not exactly, the exchanges' quotes."""
+def options_chain(sym: str, exp: str = "", span: float = 0.15):
+    """Calls and puts for one expiry (default: the one closest to 30 days out) within 15% of the price (`span`, up to
+    40%: the strategy calculator asks wider for deep in-the-money calls), with what the options price in. Prices are
+    Alpaca's free indicative feed: close to, not exactly, the exchanges' quotes."""
     sym = sym.strip().upper()
     q = prices.prices([sym]).get(sym)
     df = daily_bars([sym]).get(sym)
@@ -1121,7 +1122,8 @@ def options_chain(sym: str, exp: str = ""):
         return {"sym": sym, "spot": spot, "expiries": [], "rows": [], "note": "No listed options for this symbol."}
     if exp not in exps:
         exp = min(exps, key=lambda e: abs((date.fromisoformat(e) - today).days - 30))
-    lo, hi = round(spot * 0.85, 2), round(spot * 1.15, 2)
+    span = min(max(span, 0.05), 0.40)
+    lo, hi = round(spot * (1 - span), 2), round(spot * (1 + span), 2)
 
     def load_snaps():
         out, token = {}, None
@@ -1149,8 +1151,8 @@ def options_chain(sym: str, exp: str = ""):
             if not token:
                 break
         return out
-    snap_job = io_pool.submit(lambda: cache.get(("osnap", sym, exp), 30, load_snaps))
-    oi = cache.get(("ooi", sym, exp), 6 * 3600, load_oi)
+    snap_job = io_pool.submit(lambda: cache.get(("osnap", sym, exp, span), 30, load_snaps))
+    oi = cache.get(("ooi", sym, exp, span), 6 * 3600, load_oi)
     snaps = snap_job.result()
     by_k: dict[float, dict] = {}
     oi_date = None
@@ -1176,7 +1178,8 @@ def options_chain(sym: str, exp: str = ""):
     poi = sum((r.get("p") or {}).get("oi") or 0 for r in rows)
     days = (date.fromisoformat(exp) - today).days
     return clean({"sym": sym, "spot": spot, "spot_src": q["src"] if q else "close", "exp": exp, "days": days,
-                  "expiries": [e for e in exps if e >= today.isoformat()][:40], "rows": rows,
+                  "expiries": [e for e in exps if e >= today.isoformat()][:40], "later": [e for e in exps if e >= today.isoformat()][40:],
+                  "rows": rows,
                   "atm": atm["k"] if atm else None, "straddle": straddle, "em": straddle / spot if straddle else None,
                   "call_vol": cv, "put_vol": pv, "call_oi": coi, "put_oi": poi, "oi_date": oi_date,
                   "rate": 0.04, "updated": datetime.now(NY).isoformat()})

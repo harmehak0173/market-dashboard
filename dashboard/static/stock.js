@@ -28,10 +28,10 @@ $('toneF').onclick = e => { const b = e.target.closest('button'); if (!b) return
 
 // ---------------------------------------------------------------- chart
 // Chart tools (2026-12-01): bar length on the 1D and 5D charts, pre-market and after-hours bars, an
-// indicator menu (EMAs, VWAP, averages, volume, the current-price line, and RSI and MACD in panes of their own) and
-// lines you draw yourself (kept for each stock in this browser).
+// indicator menu (averages, volume, the current-price line) and lines you draw yourself (kept for each stock in this
+// browser). EMA 9/21, RSI 14, MACD and VWAP came off the chart on 2026-12-02: they failed as buy/sell rules (1 Dec 2026).
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-let chart, candles, volume, ma1, ma2, emaA, emaB, vwapS, rsiC, rsiS, macdC, macdL, macdSig, macdH;
+let chart, candles, volume, ma1, ma2;
 const TF_OPTS = {'1D': [['1Min', '1 min'], ['5Min', '5 min'], ['15Min', '15 min']], '5D': [['15Min', '15 min'], ['30Min', '30 min'], ['1Hour', '1 hour']]};
 const TF_DEF = {'1D': '5Min', '5D': '30Min'};
 const TF_SEC = {'1Min': 60, '5Min': 300, '15Min': 900, '30Min': 1800, '1Hour': 3600};
@@ -59,26 +59,20 @@ $('extBtn').onclick = () => { S.ext = !S.ext; localStorageSet('ext', S.ext ? '1'
 
 // indicator menu
 const IND = [
-  ['ema9', 'EMA 9', 'var(--ind-ema9)', 'Exponential moving average of the last 9 bars: recent prices count more. Tested 1 Dec 2026, holding while EMA 9 is above EMA 21: QQQ -0.19% a trade against random timing (2000-2026), every US stock -0.18% a trade against the average stock (2016-2026), 5-minute bars -1.3 basis points a trade after costs. No edge'],
-  ['ema21', 'EMA 21', 'var(--ind-ema21)', 'Exponential moving average of the last 21 bars. Tested 1 Dec 2026, holding while the price is above EMA 21: QQQ -0.16% a trade against random timing, every US stock -0.15% a trade against the average stock (t -4.4). No edge'],
-  ['vwap', 'VWAP', 'var(--ind-vwap)', 'Volume-weighted average price from 9:30 am, restarting each day. Tested 1 Dec 2026 on 5-minute bars 2016-2026, holding while the price is above VWAP: +0.4 basis points a trade before costs, -1.6 after, -6.8 a day on SPY, QQQ, IWM and DIA; -3.9 a trade on 18 large stocks. No edge'],
   ['ma', '50- and 200-day averages', 'var(--ind-ma50)', 'Simple averages of the last 50 and 200 daily closes (10 and 40 weeks on the 5Y chart). Trend rules on them did not predict returns (lean score test 2017-2026; 200-day trend-following across funds, 27 Nov 2026)'],
   ['vol', 'Volume', 'var(--line2)', 'Shares traded in each bar'],
   ['last', 'Current price line', 'var(--muted)', 'A dotted line across the chart at the latest price'],
-  ['rsi', 'RSI 14', 'var(--ind-rsi)', 'Relative strength index, 0 to 100: average gains against average losses over 14 bars. Above 70 is often called overbought, below 30 oversold. Tested 1 Dec 2026, buying below 30 and selling above 70: QQQ +0.48% a trade against random timing on 24 trades since 2000 (t 1.0), every US stock -0.43% a trade against the average stock; after a sell above 70 stocks lagged by 0.35% over a month (t -1.7, not reliable). No edge'],
-  ['macd', 'MACD 12, 26, 9', 'var(--ind-macd)', 'The 12-bar EMA minus the 26-bar EMA (MACD line), its 9-bar average (signal line) and the gap between them (bars). Tested 1 Dec 2026, holding while MACD is above its signal line: QQQ -0.27% a trade against random timing, every US stock -0.18% a trade against the average stock (t -2.9), 5-minute bars -2.0 basis points a trade after costs. Above zero did no better. No edge'],
 ];
 S.ind = Object.assign({ma: 1, vol: 1, last: 1}, lsJSON('ind') || {});
-const indOff = k => (k === 'vwap' && !isIntra()) || (k === 'ma' && isIntra());
+const indOff = k => k === 'ma' && isIntra();
 function drawIndMenu() {
   const n = IND.filter(([k]) => S.ind[k] && !indOff(k)).length;
   $('indN').textContent = n || '';
   $('ind').innerHTML = IND.map(([k, l, c, t]) => `<label class="dd-i${indOff(k) ? ' off' : ''}" title="${esc(t)}">
       <input type="checkbox" data-k="${k}" ${S.ind[k] ? 'checked' : ''} ${indOff(k) ? 'disabled' : ''}><i style="background:${c}"></i>
-      <span>${l}${indOff(k) ? `<em>${k === 'vwap' ? 'On the 1D and 5D charts' : 'On the daily and weekly charts'}</em>` : ''}</span></label>`).join('')
-    + '<div class="dd-n">Tested as buy/sell rules on 1 Dec 2026, with costs: none passed. Index funds 2000-2026: 0 of 40; every liquid US stock 2016-2026: '
-    + '0 of 5 as buy signals and 0 of 5 as sell signals; day trading on 5-minute bars 2016-2026: 0 of 8 (scripts/indicator_tests.py). '
-    + 'Useful for reading a chart, not as signals. Hover an item for its numbers.</div>';
+      <span>${l}${indOff(k) ? '<em>On the daily and weekly charts</em>' : ''}</span></label>`).join('')
+    + '<div class="dd-n">For reading a chart, not signals: trend rules on the averages did not predict returns, and EMA, RSI, MACD and VWAP '
+    + 'were taken off the chart after failing as buy/sell rules (tests of 1 Dec 2026). Hover an item for its numbers.</div>';
 }
 $('ind').onchange = e => {
   const k = e.target.dataset.k; if (!k) return;
@@ -114,170 +108,23 @@ function makeChart() {
   const line = c => ({color: c, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
   ma1 = chart.addLineSeries(line(css('--ind-ma50')));
   ma2 = chart.addLineSeries(Object.assign(line(css('--ind-ma200')), {lineStyle: LightweightCharts.LineStyle.Dashed}));
-  emaA = chart.addLineSeries(line(css('--ind-ema9')));
-  emaB = chart.addLineSeries(line(css('--ind-ema21')));
-  vwapS = chart.addLineSeries(Object.assign(line(css('--ind-vwap')), {lineStyle: LightweightCharts.LineStyle.Dashed}));
-  chart.timeScale().subscribeVisibleLogicalRangeChange(r => syncPanes(chart, r));
-  chart.subscribeCrosshairMove(p => crossPanes(chart, p));
   chart.subscribeClick(onChartClick);
   DRAW.objs = null;
 }
-const dropPane = c => { try { if (c._ro) c._ro.disconnect(); c.remove(); } catch (e) {} };
 function dropCharts() {
   if (chart) { try { chart.remove(); } catch (e) {} }
-  if (rsiC) dropPane(rsiC);
-  if (macdC) dropPane(macdC);
-  chart = rsiC = macdC = null; DRAW.objs = null;
-  $('subRsi').hidden = true; $('subMacd').hidden = true;
+  chart = null; DRAW.objs = null;
 }
 
-// RSI and MACD get panes of their own under the chart, kept in step with it (same bars, same zoom, same crosshair).
-// Sized here rather than with autoSize: a chart that starts at zero width resets its zoom when it gets its size.
-function makePane(id) {
-  const box = $(id); box.hidden = false;
-  const el = box.querySelector('.sc-c'); el.innerHTML = '';
-  const o = chartOpts();
-  const c = LightweightCharts.createChart(el, Object.assign(o, {autoSize: false, width: el.clientWidth, height: el.clientHeight || 120,
-    layout: Object.assign(o.layout, {attributionLogo: false}),                 // the main chart carries the TradingView credit
-    timeScale: Object.assign(o.timeScale, {lockVisibleTimeRangeOnResize: true})}));
-  c.timeScale().subscribeVisibleLogicalRangeChange(r => syncPanes(c, r));
-  c.subscribeCrosshairMove(p => crossPanes(c, p));
-  const mark = e => { if (e.type !== 'pointermove' || e.buttons) c._user = Date.now(); };   // you scrolling or zooming this pane
-  for (const t of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) el.addEventListener(t, mark, {capture: true, passive: true});
-  c._ro = new ResizeObserver(() => {
-    const w = el.clientWidth, h = el.clientHeight;
-    if (!w || !h || (w === c._w && h === c._h)) return;
-    c._w = w; c._h = h; c.resize(w, h);
-    if (chart) syncPanes(chart, chart.timeScale().getVisibleLogicalRange());
-  });
-  c._ro.observe(el);
-  return c;
-}
-function ensurePanes() {
-  if (!chart) return;
-  if (S.ind.rsi && !rsiC) {
-    rsiC = makePane('subRsi');
-    rsiS = rsiC.addLineSeries({color: css('--ind-rsi'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true,
-      priceFormat: {type: 'price', precision: 1, minMove: 0.1}, autoscaleInfoProvider: () => ({priceRange: {minValue: 0, maxValue: 100}})});
-    rsiC.priceScale('right').applyOptions({scaleMargins: {top: 0.06, bottom: 0.06}});
-    for (const v of [70, 30]) rsiS.createPriceLine({price: v, color: css('--faint'), lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false, title: ''});
-  } else if (!S.ind.rsi && rsiC) { dropPane(rsiC); rsiC = rsiS = null; $('subRsi').hidden = true; }
-  if (S.ind.macd && !macdC) {
-    macdC = makePane('subMacd');
-    macdH = macdC.addHistogramSeries({priceLineVisible: false, lastValueVisible: false});
-    const l = c => ({color: c, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
-    macdL = macdC.addLineSeries(l(css('--ind-macd')));
-    macdSig = macdC.addLineSeries(l(css('--ind-signal')));
-    macdC.priceScale('right').applyOptions({scaleMargins: {top: 0.1, bottom: 0.1}});
-  } else if (!S.ind.macd && macdC) { dropPane(macdC); macdC = macdL = macdSig = macdH = null; $('subMacd').hidden = true; }
-  const all = [chart, rsiC, macdC].filter(Boolean);           // the time axis goes under the lowest pane
-  all.forEach((c, i) => c.applyOptions({timeScale: {visible: i === all.length - 1, timeVisible: isIntra()}}));
-}
-const setRange = (c, r) => {
-  const cur = c.timeScale().getVisibleLogicalRange();
-  if (!cur || Math.abs(cur.from - r.from) > 0.01 || Math.abs(cur.to - r.to) > 0.01) c.timeScale().setVisibleLogicalRange(r);
-};
-function syncPanes(src, r) {
-  if (!r) return;
-  if (src !== chart && Date.now() - (src._user || 0) > 1500) {   // a pane that moved by itself (new, resized) follows the chart
-    const m = chart && chart.timeScale().getVisibleLogicalRange();
-    if (m) setRange(src, m);
-    return;
-  }
-  for (const c of [chart, rsiC, macdC]) if (c && c !== src) setRange(c, r);
-}
-const PANE = {close: new Map(), rsi: new Map(), macd: new Map()};       // bar time -> value, for the crosshair and the labels
-let crossBusy = false;
-function crossPanes(src, p) {
-  if (crossBusy || (p && p.point && !p.sourceEvent)) return;           // only real mouse moves: not the ones set from here
-  const t = p && p.point ? p.time : undefined;
-  crossBusy = true;
-  try {
-    for (const [c, s, m, f] of [[chart, candles, PANE.close, v => v], [rsiC, rsiS, PANE.rsi, v => v], [macdC, macdL, PANE.macd, v => v[0]]]) {
-      if (!c || c === src || !s) continue;
-      const v = t !== undefined ? m.get(tKey(t)) : undefined;
-      if (v != null && f(v) != null) c.setCrosshairPosition(f(v), t, s); else c.clearCrosshairPosition();
-    }
-  } catch (e) {} finally { crossBusy = false; }
-  paneLabels(t !== undefined ? tKey(t) : undefined);
-}
-function paneLabels(t) {
-  const pick = m => { if (t !== undefined && m.has(t)) return m.get(t); let v; for (v of m.values()); return v; };   // hovered bar, else the latest
-  if (rsiC) { const v = pick(PANE.rsi); $('subRsi').querySelector('.sc-l').innerHTML = `RSI 14 <b style="color:var(--ind-rsi)">${v == null ? '—' : v.toFixed(1)}</b>`; }
-  if (macdC) {
-    const v = pick(PANE.macd) || [], f = x => x == null ? '—' : (x < 0 ? '−' : '') + Math.abs(x).toFixed(Math.abs(x) < 1 ? 3 : 2);
-    $('subMacd').querySelector('.sc-l').innerHTML = `MACD 12, 26, 9 <b style="color:var(--ind-macd)" title="MACD line">${f(v[0])}</b>`
-      + `<b style="color:var(--ind-signal)" title="Signal line">${f(v[1])}</b><b class="${v[2] >= 0 ? 'up' : 'down'}" title="MACD minus signal">${f(v[2])}</b>`;
-  }
-}
-
-function ema(rows, n) {
-  const k = 2 / (n + 1), out = [];
-  let e = null;
-  rows.forEach((r, i) => { e = e == null ? r.close : r.close * k + e * (1 - k); if (i >= n - 1) out.push({time: r.time, value: e}); });
-  return out;
-}
-const emaVals = (vals, n) => { const k = 2 / (n + 1); let e = null; return vals.map(v => (e = e == null ? v : v * k + e * (1 - k))); };
-function vwap(rows) {                                     // restarts each trading day
-  const out = []; let day = null, pv = 0, vv = 0;
-  for (const r of rows) {
-    const d = Math.floor(r.time / 86400);
-    if (d !== day) { day = d; pv = 0; vv = 0; }
-    pv += (r.high + r.low + r.close) / 3 * r.volume; vv += r.volume;
-    if (vv > 0) out.push({time: r.time, value: pv / vv});
-  }
-  return out;
-}
-function rsi(rows, n = 14) {                              // Wilder's smoothing of the average gain and loss
-  const out = rows.map(() => null); let g = 0, l = 0;
-  for (let i = 1; i < rows.length; i++) {
-    const d = rows[i].close - rows[i - 1].close, up = Math.max(d, 0), dn = Math.max(-d, 0);
-    if (i <= n) { g += up / n; l += dn / n; } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
-    if (i >= n) out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
-  }
-  return out;
-}
-function macd(rows) {                                     // 12- and 26-bar EMAs, 9-bar signal
-  const c = rows.map(r => r.close), f = emaVals(c, 12), s = emaVals(c, 26);
-  const line = c.map((_, i) => i >= 25 ? f[i] - s[i] : null);
-  const sg = emaVals(line.slice(25), 9), sig = c.map((_, i) => i >= 33 ? sg[i - 25] : null);
-  return {line, sig, hist: line.map((v, i) => v != null && sig[i] != null ? v - sig[i] : null)};
-}
 function drawIndicators() {
   if (!chart || !S.rows) return;
-  const rows = S.rows, vis = rows.filter(r => !r.w), shown = new Set(vis.map(r => r.time)), only = a => a.filter(p => shown.has(p.time));
+  const rows = S.rows, vis = rows.filter(r => !r.w);
   const intraday = isIntra(), weekly = S.range === '5Y';
-  emaA.setData(S.ind.ema9 ? only(ema(rows, 9)) : []);
-  emaB.setData(S.ind.ema21 ? only(ema(rows, 21)) : []);
-  vwapS.setData(S.ind.vwap && intraday ? only(vwap(rows.filter(r => !r.x))) : []);       // regular hours only
   ma1.setData(S.ind.ma && !intraday ? sma(rows, weekly ? 10 : 50) : []);
   ma2.setData(S.ind.ma && !intraday ? sma(rows, weekly ? 40 : 200) : []);
   volume.applyOptions({visible: !!S.ind.vol});
   candles.applyOptions({priceLineVisible: !!S.ind.last});
-  PANE.close = new Map(vis.map(r => [r.time, r.close]));
-  ensurePanes();
-  if (rsiC) {
-    const v = rsi(rows); PANE.rsi = new Map();
-    rsiS.setData(rows.map((r, i) => r.w ? null : v[i] == null ? {time: r.time} : (PANE.rsi.set(r.time, v[i]), {time: r.time, value: v[i]})).filter(Boolean));
-  }
-  if (macdC) {
-    const m = macd(rows), L = [], G = [], H = [], up = css('--up-c'), dn = css('--down-c'); PANE.macd = new Map();
-    rows.forEach((r, i) => {
-      if (r.w) return;
-      const t = r.time;
-      L.push(m.line[i] == null ? {time: t} : {time: t, value: m.line[i]});
-      G.push(m.sig[i] == null ? {time: t} : {time: t, value: m.sig[i]});
-      H.push(m.hist[i] == null ? {time: t} : {time: t, value: m.hist[i], color: fade(m.hist[i] >= 0 ? up : dn, 0.55)});
-      if (m.line[i] != null) PANE.macd.set(t, [m.line[i], m.sig[i], m.hist[i]]);
-    });
-    macdH.setData(H); macdL.setData(L); macdSig.setData(G);
-  }
-  syncPanes(chart, chart.timeScale().getVisibleLogicalRange());
-  paneLabels();
   const seg = [];
-  if (S.ind.ema9) seg.push('<span style="color:var(--ind-ema9)">━</span> EMA 9');
-  if (S.ind.ema21) seg.push('<span style="color:var(--ind-ema21)">━</span> EMA 21');
-  if (S.ind.vwap && intraday) seg.push('<span style="color:var(--ind-vwap)">┅</span> VWAP (from 9:30 am each day)');
   if (S.ind.ma && !intraday) seg.push(`<span style="color:var(--ind-ma50)">━</span> ${weekly ? '10-week' : '50-day'} average <span style="color:var(--ind-ma200)">┅</span> ${weekly ? '40-week' : '200-day'} average`);
   if (vis.some(r => r.x)) seg.push('lighter bars: pre-market and after hours');
   const iex = rows.some(r => r.iex);
@@ -308,7 +155,7 @@ async function loadChart() {
   if (seq !== chartSeq) return;                            // a newer choice is already loading
   if (!chart) makeChart();
   S.rows = rows.map(x => Object.assign({}, x));            // copies: the live price updates the last one
-  const vis = S.rows.filter(x => !x.w);                    // "w": the session before, only for settling the EMAs
+  const vis = S.rows.filter(x => !x.w);                    // "w": the session before (sent for settling indicators; not drawn)
   candles.setData(vis.map(candleOf));
   const up = fade(css('--up-c'), 0.4), dn = fade(css('--down-c'), 0.4), grey = fade(css('--faint'), 0.3);     // volume at 40%
   volume.setData(vis.map(x => ({time: x.time, value: x.volume, color: x.iex || x.x ? grey : x.close >= x.open ? up : dn})));
@@ -447,10 +294,28 @@ async function loadInfo() {
   $('leanSub').textContent = 'Headlines and analyst calls over ' + w;
   $('lean').innerHTML = d.fund ? '<div class="note">Funds are not scored: the lean is meant for single companies.</div>'
     : `<div style="display:flex;gap:12px;align-items:center">${scoreBadge(d.lean.score, d.lean.why)}<div class="note">on a scale from −4 (all negative) to +4 (all positive)</div></div>
-       <div style="margin-top:10px">${d.lean.why.map(x => `<span class="chip">${esc(x)}</span>`).join('') || '<span class="muted">No signals.</span>'}</div>
+       ${leanParts(d.lean, w)}
        <div class="note" style="margin-top:10px">Headline tone (up to ±2) plus analyst upgrades, downgrades and price-target changes (up to ±2). It describes the news, not the future: tested May–Nov 2026, it did not predict moves. The trend signals (50-day and 200-day averages, 3-month return) were taken out on 24 Nov 2026 because they did not predict anything over 2017–2026.</div>`;
   lqSet(S.wl || [], [], d.sym); lqApply(); lqPoll();
   if (d.earnings_pending && !S.earnRetry) { S.earnRetry = 1; setTimeout(() => loadInfo(), 8000); }   // Yahoo was slow: ask again
+}
+
+// What makes up the lean (2026-12-02): the two halves of the score, then every headline that counted, newest first.
+function leanParts(L, w) {
+  if (!L || L.items === undefined) return `<div style="margin-top:10px">${((L && L.why) || []).map(x => `<span class="chip">${esc(x)}</span>`).join('') || '<span class="muted">No signals.</span>'}</div>`;
+  const pts = v => `<b class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</b>`;
+  const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = `<div class="lean-parts">
+      <div>${tipSpan('Headline tone', "Each headline whose wording reads positive counts +1 and negative −1; the total counts up to ±2. Headlines count when they name this stock and at most two others.")}
+        ${pts(L.tone_pts)} <span class="faint">from ${pl(L.news_pos, 'positive headline', 'positive headlines')} and ${pl(L.news_neg, 'negative', 'negative')}${Math.abs(L.news_pos - L.news_neg) > 2 ? ', capped at ±2' : ''}</span></div>
+      <div>${tipSpan('Analyst calls', 'Upgrades and price-target raises count +1, downgrades and cuts −1; the total counts up to ±2.')}
+        ${pts(L.analyst_pts)} <span class="faint">from ${pl(L.raises, 'raise or upgrade', 'raises or upgrades')} and ${pl(L.cuts, 'cut or downgrade', 'cuts or downgrades')}${Math.abs(L.raises - L.cuts) > 2 ? ', capped at ±2' : ''}</span></div></div>`;
+  if (!L.items.length) return parts + `<div class="note" style="margin-top:8px">No headline over ${esc(w)} had a clear tone${L.n ? ` (${pl(L.n, 'headline', 'headlines')} read, none positive or negative)` : ''}.</div>`;
+  const rows = L.items.map(n => `<div class="lean-i"><span class="lean-s ${n.tone > 0 ? 'up' : 'down'}">${n.tone > 0 ? '+1' : '−1'}</span>
+      <div><a href="${esc(n.u || '#')}" target="_blank" rel="noopener">${esc(n.h)}</a>
+        <div class="faint">${when(n.t)} · ${esc(n.src || 'Benzinga')}${n.analyst ? ' · analyst call' : ''}</div></div></div>`).join('');
+  return parts + `<div class="lean-list">${rows}</div>`
+    + (L.neutral ? `<div class="note" style="margin-top:6px">${pl(L.neutral, 'other headline', 'other headlines')} over ${esc(w)} had no clear tone and did not count.</div>` : '');
 }
 
 // The option card and the headlines load on their own, so the page's main numbers show first (2026-12-01).
@@ -557,8 +422,12 @@ function drawInsider() {
   // the top bar's window (1D ... 1Y) filters the list, unless "all 2 years" is chosen (2026-12-01)
   const since = S.info && S.info.since ? S.info.since.slice(0, 10) : null, days = getDays();
   const inWin = r => S.insAll || !since || r.filed.slice(0, 10) > since;
-  const rows = d.rows.filter(r => (S.insKind === 'all' || r.side === S.insKind) && inWin(r));
+  const kindOk = r => S.insKind === 'all' || r.side === S.insKind;
+  let rows = d.rows.filter(r => kindOk(r) && inWin(r));
   const nWin = d.rows.filter(inWin).length;
+  // nothing filed in the window: show the latest filings instead of an empty table (2026-12-02); newest first
+  const latest = !S.insAll && !rows.length ? d.rows.filter(kindOk).slice(0, 25) : null;
+  if (latest) rows = latest;
   $('insSum').innerHTML = (t.n
     ? `Last 12 months: insiders <b class="up">bought ${kmb(y.bought)}</b> (${ppl(y.buyers)}) and <b class="down">sold ${kmb(y.sold)}</b>
        (${ppl(y.sellers)}), plus ${y.other} option exercises, grants, gifts and tax withholdings. Over 2 years: ${t.n} filings,
@@ -566,6 +435,7 @@ function drawInsider() {
        <span class="faint">Sales are common and say little (taxes, planned sales, diversifying); open-market buys are the rarer event.</span>`
     : 'No insider transactions filed in the last 2 years.')
     + `<div class="ins-win">${S.insAll ? `Showing all ${d.rows.length} filings from the last 2 years.`
+        : latest && latest.length ? `No ${S.insKind === 'all' ? '' : INS_KIND.find(k => k[0] === S.insKind)[1].toLowerCase() + ' '}filings in the last ${TF_WORDS[days]} (the top bar), so these are the latest ${latest.length}, back to ${dayLabel(latest[latest.length - 1].filed.slice(0, 10))}.`
         : `Showing filings from the last ${TF_WORDS[days]} (the top bar): ${nWin} of ${d.rows.length} in 2 years.`}
        <button class="linkbtn" id="insAllBtn">${S.insAll ? `Follow the top bar (${TF_WORDS[days]})` : 'Show all 2 years'}</button></div>`
     + `<div class="note" style="margin-top:6px">Source: ${esc(d.source)}. ${esc(d.note)}</div>`;
@@ -578,7 +448,7 @@ function drawInsider() {
     <td class="r num" data-v="${r.value ?? ''}">${r.value ? kmb(r.value) : '—'}</td>
     <td class="r num" data-v="${r.owned ?? ''}">${r.owned == null ? '—' : Math.round(r.owned).toLocaleString()}${r.dOwn ? ` <span class="${/^-/.test(r.dOwn) ? 'down' : 'up'}">${esc(r.dOwn)}</span>` : ''}</td></tr>`).join('')
     || `<tr><td colspan="8" class="empty">No ${S.insKind === 'all' ? '' : INS_KIND.find(k => k[0] === S.insKind)[1].toLowerCase() + ' '}filings
-        ${S.insAll ? 'in the last 2 years' : `in the last ${TF_WORDS[days]}: choose a longer window at the top, or "Show all 2 years"`}.</td></tr>`;
+        in the last 2 years.</td></tr>`;
   const tb = $('insTS'); if (!tb._s) { sortable(tb); tb._s = 1; }       // click a column title to sort
 }
 
@@ -1200,8 +1070,8 @@ function drawWl() {
 }
 
 // ---------------------------------------------------------------- options: chain + calculator (2026-12-01)
-// One expiry at a time from Alpaca's free options feed (indicative prices). Click a bid or ask to price buying that
-// option: cost, break-even, the most you can lose, the market's own odds, daily time decay and a profit/loss chart.
+// One expiry at a time from Alpaca's free options feed (indicative prices). Click a contract to open it in the strategy
+// calculator below.
 S.opt = {all: false, pick: null};
 const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x));
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
@@ -1221,8 +1091,8 @@ async function loadOptions(exp) {
   try {
     const d = await api(`/api/options/${encodeURIComponent(SYM)}` + (exp ? `?exp=${exp}` : ''));
     S.optd = d;
-    if (!S.opt.pick || S.opt.pick.exp !== d.exp) { S.opt.pick = null; $('optCalc').hidden = true; }
-    drawOptions(); if (S.opt.pick) drawCalc();
+    if (!S.opt.pick || S.opt.pick.exp !== d.exp) S.opt.pick = null;
+    drawOptions();
   } catch (e) { $('optSum').innerHTML = `<span class="err">Couldn't load options: ${esc(e.message)}</span>`; }
 }
 $('optExp').onchange = e => loadOptions(e.target.value);
@@ -1313,78 +1183,361 @@ function drawOptions() {
     ? `<button class="linkbtn" id="optAll">${S.opt.all ? 'Show the 24 strikes nearest the price' : `Show all ${d.rows.length} strikes within 15% of the price`}</button>` : '';
   const b = $('optAll'); if (b) b.onclick = () => { S.opt.all = !S.opt.all; drawOptions(); };
 }
-$('optB').onclick = e => {
+$('optB').onclick = e => {                                 // a contract opens in the strategy calculator (2026-12-02)
   const c = e.target.closest('[data-pick]'); if (!c) return;
   const [cp, k] = c.dataset.pick.split('|');
   S.opt.pick = {cp, k: +k, exp: S.optd.exp};
-  drawOptions(); drawCalc();
-  $('optCalc').hidden = false; $('optCalc').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  drawOptions();
+  scOpen(cp, +k, S.optd.exp);
+  $('scCard').scrollIntoView({block: 'start', behavior: 'smooth'});
 };
 
-function drawCalc() {
-  const d = S.optd, pk = S.opt.pick; if (!d || !pk) return;
-  const row = d.rows.find(r => r.k === pk.k), o = row && row[pk.cp]; if (!o) return;
-  const call = pk.cp === 'c', K = row.k, s0 = d.spot, r = d.rate || 0.04;
-  const pay = o.ask || o.mid || o.last, mid = o.mid || pay;
-  if (!pay) { $('optCalc').innerHTML = '<span class="faint">No price for this option right now.</span>'; return; }
-  const T = Math.max(d.days, 0.5) / 365, iv = o.iv || 0.3, cost = pay * 100;
-  const be = call ? K + pay : K - pay;
-  const d2 = x => (Math.log(s0 / x) + (r - iv * iv / 2) * T) / (iv * Math.sqrt(T));
-  const pBE = call ? ncdf(d2(be)) : ncdf(-d2(be)), pITM = call ? ncdf(d2(K)) : ncdf(-d2(K));
-  const name = `${SYM} ${dayYear(d.exp)} $${K} ${call ? 'call' : 'put'}`;
-  const moves = [-0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2];
-  const plAt = px => ((call ? Math.max(px - K, 0) : Math.max(K - px, 0)) - pay) * 100;
-  $('optCalc').innerHTML = `<h3 class="sub-h" style="margin-top:0">Buying 1 contract: ${esc(name)}</h3>
-    <div class="odds-top">
-      <div class="tile"><div class="l">Cost (1 contract = 100 shares)</div><div class="big num">${money(cost)}</div>
-        <div class="s">ask $${opx(o.ask)} · bid $${opx(o.bid)} · middle $${opx(mid)}</div></div>
-      <div class="tile"><div class="l">Break-even at expiry</div><div class="big num">${money(be)}</div>
-        <div class="s"><b class="${be >= s0 ? 'up' : 'down'}">${pctTxt(be / s0 - 1)}</b> from ${money(s0)}</div></div>
-      <div class="tile"><div class="l">Most you can lose</div><div class="big num down">${money(cost)}</div>
-        <div class="s">if ${SYM} ends ${call ? 'at or below' : 'at or above'} $${K} on ${dayYear(d.exp)}</div></div>
-      <div class="tile"><div class="l">Market's odds</div><div class="big num">${pctS(pBE, 0)}</div>
-        <div class="s">of ending past break-even · ${pctS(pITM, 0)} of ending in the money</div></div>
-      <div class="tile"><div class="l">Time decay</div><div class="big num down">${o.theta == null ? '—' : (o.theta < 0 ? '−' : '') + money(Math.abs(o.theta * 100))}</div>
-        <div class="s">a day, if the price stands still (theta)</div></div>
-    </div>
-    ${payoffSvg(call, K, pay, s0, T, iv, r, be)}
-    <div class="tw"><table class="t" style="margin-top:8px"><thead><tr><th>If ${SYM} on ${dayYear(d.exp)} is</th>
-      ${moves.map(m => `<th class="r">${money(s0 * (1 + m))}<div class="faint">${m ? pctTxt(m, 0) : 'unchanged'}</div></th>`).join('')}</tr></thead>
-      <tbody><tr><td>Profit or loss</td>${moves.map(m => { const v = plAt(s0 * (1 + m)); return `<td class="r num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v >= 0 ? '+' : '−'}${money(Math.abs(v))}</td>`; }).join('')}</tr></tbody></table></div>
-    <div class="note" style="margin-top:8px">The odds come from the option's own implied volatility (${pctS(iv, 0)}): they are what the options market
-      is pricing, not a forecast, and they leave out that buyers pay the spread (here ${o.ask && o.bid ? money((o.ask - o.bid) * 100) : '—'} a contract
-      between bid and ask). You can sell before expiry; the dashed line estimates the value if the price moved today.</div>`;
+// ---------------------------------------------------------------- strategy calculator (2026-12-02)
+// What 15 common option strategies on this stock could make or lose, priced from its option quotes: each leg at its
+// bid or ask (or the middle), valued on any day up to expiry with Black-Scholes at the leg's own implied volatility.
+// A leg is [buy +1 / sell -1, 'c' call / 'p' put / 's' 100 shares a contract, strike steps from the price, 'far' for
+// the long-dated expiry]. One step is 0.6 of the move the options price in to expiry, kept between 2% and 8%.
+const SC = {
+  long_call: ['Long call', 'Buy a call. It profits if the stock ends above the strike plus what you paid; the most you can lose is what you paid.', [[1, 'c', 0]]],
+  long_put: ['Long put', 'Buy a put. It profits if the stock ends below the strike minus what you paid; the most you can lose is what you paid.', [[1, 'p', 0]]],
+  short_call: ['Short call', 'Sell a call and keep the premium if the stock stays below the strike. If it rises, the loss has no limit.', [[-1, 'c', 1]]],
+  short_put: ['Short put', 'Sell a put and keep the premium if the stock stays above the strike. If it falls, you may have to buy 100 shares a contract at the strike.', [[-1, 'p', -1]]],
+  bull_call: ['Bull call spread', 'Buy a call and sell a higher one: a cheaper bet on a rise, with the gain capped at the higher strike.', [[1, 'c', 0], [-1, 'c', 1]]],
+  bear_call: ['Bear call spread', 'Sell a call and buy a higher one as protection: you collect a credit and keep it if the stock stays below the lower strike.', [[-1, 'c', 1], [1, 'c', 2]]],
+  bull_put: ['Bull put spread', 'Sell a put and buy a lower one as protection: you collect a credit and keep it if the stock stays above the higher strike.', [[-1, 'p', -1], [1, 'p', -2]]],
+  bear_put: ['Bear put spread', 'Buy a put and sell a lower one: a cheaper bet on a fall, with the gain capped at the lower strike.', [[1, 'p', 0], [-1, 'p', -1]]],
+  straddle: ['Long straddle', 'Buy a call and a put at the same strike: it profits from a big move either way and loses if the stock stays still.', [[1, 'c', 0], [1, 'p', 0]]],
+  strangle: ['Long strangle', 'Buy a call above the price and a put below it: cheaper than a straddle, but it needs a bigger move.', [[1, 'c', 1], [1, 'p', -1]]],
+  iron_condor: ['Iron condor', 'Sell a put spread and a call spread: you collect a credit and keep it if the stock stays between the two sold strikes.', [[1, 'p', -2], [-1, 'p', -1], [-1, 'c', 1], [1, 'c', 2]]],
+  iron_fly: ['Iron butterfly', 'Sell a call and a put at the same strike, and buy one of each further out as protection: the most credit if the stock ends at the middle strike.', [[1, 'p', -1], [-1, 'p', 0], [-1, 'c', 0], [1, 'c', 1]]],
+  covered_call: ['Covered call', 'Own 100 shares a contract and sell a call: extra income, but any rise above the strike goes to the call buyer.', [[1, 's'], [-1, 'c', 1]]],
+  csp: ['Cash-secured put', 'Sell a put with the cash set aside to buy the shares: you are paid to wait, and you buy at the strike if the stock falls below it.', [[-1, 'p', -1]]],
+  pmcc: ["Poor man's covered call", 'Buy a long-dated call deep in the money instead of the shares, and sell a short-dated call against it: a covered call for less money.', [[1, 'c', -3, 'far'], [-1, 'c', 1]]],
+};
+const SC_GROUPS = [['Single option', ['long_call', 'long_put', 'short_call', 'short_put']], ['Vertical spreads', ['bull_call', 'bear_call', 'bull_put', 'bear_put']],
+  ['Bets on a move', ['straddle', 'strangle', 'iron_condor', 'iron_fly']], ['Income', ['covered_call', 'csp', 'pmcc']]];
+S.sc = {strat: SC[localStorageGet('scStrat')] ? localStorageGet('scStrat') : 'long_call', fill: 'ba', qty: 1, chains: {}, d: null, far: null, legs: null, day: 0, pin: null};
+
+const scSign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v));
+const nearestK = (ks, x) => ks.reduce((b, k) => Math.abs(k - x) < Math.abs(b - x) ? k : b, ks[0]);
+const scStrikes = (ch, t) => ch.rows.filter(r => r[t] && (r[t].mid || r[t].bid || r[t].ask || r[t].last)).map(r => r.k);
+const scChainOf = l => l.far ? S.sc.far : S.sc.d;
+const scQuote = l => { const ch = scChainOf(l), r = ch && ch.rows.find(x => x.k === l.k); return (r && r[l.t]) || null; };
+function scATM(ch) {                                       // the implied volatility at the strike nearest the price
+  const rows = ch.rows.filter(r => (r.c && r.c.iv) || (r.p && r.p.iv));
+  if (!rows.length) return null;
+  const r = rows.reduce((b, x) => Math.abs(x.k - ch.spot) < Math.abs(b.k - ch.spot) ? x : b);
+  const v = [r.c && r.c.iv, r.p && r.p.iv].filter(x => x > 0);
+  return v.reduce((a, x) => a + x, 0) / v.length;
+}
+function ivFrom(cp, s, k, T, r, p) {                       // the volatility that makes Black-Scholes match a price
+  if (!(p > 0) || bsVal(cp, s, k, T, 5, r) < p) return null;
+  let lo = 0.005, hi = 5;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (bsVal(cp, s, k, T, m, r) > p) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+function bsGreeks(cp, s, k, T, v, r) {                     // per share: delta, gamma, theta a day, vega per 1 point of IV
+  if (T <= 0 || !(v > 0)) return {d: (cp === 'c' ? s > k : s < k) ? (cp === 'c' ? 1 : -1) : 0, g: 0, th: 0, ve: 0};
+  const sq = Math.sqrt(T), d1 = (Math.log(s / k) + (r + v * v / 2) * T) / (v * sq), d2 = d1 - v * sq;
+  const pdf = Math.exp(-d1 * d1 / 2) / Math.sqrt(2 * Math.PI), disc = r * k * Math.exp(-r * T);
+  const th = -s * pdf * v / (2 * sq) + (cp === 'c' ? -disc * ncdf(d2) : disc * ncdf(-d2));
+  return {d: cp === 'c' ? ncdf(d1) : ncdf(d1) - 1, g: pdf / (s * v * sq), th: th / 365, ve: s * pdf * sq / 100};
 }
 
-function payoffSvg(call, K, pay, s0, T, iv, r, be) {
-  const W = Math.round(Math.max(420, Math.min(1500, ($('optCard').clientWidth || 800) - 56))), H = 230, pl = 58, pr = 12, pt = 10, pb = 26;
-  const x0 = Math.min(s0 * 0.75, be * 0.95), x1 = Math.max(s0 * 1.25, be * 1.05), N = 160;
-  const xs = Array.from({length: N + 1}, (_, i) => x0 + (x1 - x0) * i / N);
-  const exp = xs.map(x => ((call ? Math.max(x - K, 0) : Math.max(K - x, 0)) - pay) * 100);
-  const now = xs.map(x => (bsVal(call ? 'c' : 'p', x, K, T, iv, r) - pay) * 100);
-  const lo = Math.min(...exp, ...now), hi = Math.max(...exp, ...now), span = hi - lo || 1;
-  const X = x => pl + (x - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (hi - v) / span * (H - pt - pb);
-  const line = arr => arr.map((v, i) => `${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
-  const y0 = Y(0), ticks = [lo, lo / 2, 0, hi / 2, hi].filter((v, i, a) => a.indexOf(v) === i);
-  const xt = [];                                           // price labels: now and break-even first, then any that fit
-  for (const x of [s0, be, K, x0, x1]) if (xt.every(y => Math.abs(X(y) - X(x)) > 52)) xt.push(x);
-  return `<svg class="pay" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Profit or loss at expiry">
-    <defs><clipPath id="clipUp"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath>
-      <clipPath id="clipDn"><rect x="0" y="${y0}" width="${W}" height="${H - y0}"/></clipPath></defs>
-    ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/>
-      <text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end" style="fill:var(--muted);font-size:10px">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString()}</text>`).join('')}
-    <line x1="${pl}" x2="${W - pr}" y1="${y0}" y2="${y0}" style="stroke:var(--faint)"/>
-    <polygon points="${X(x0)},${y0} ${line(exp)} ${X(x1)},${y0}" clip-path="url(#clipUp)" style="fill:var(--upbg)"/>
-    <polygon points="${X(x0)},${y0} ${line(exp)} ${X(x1)},${y0}" clip-path="url(#clipDn)" style="fill:var(--downbg)"/>
-    <polyline points="${line(exp)}" fill="none" style="stroke:var(--ink)" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-    <polyline points="${line(now)}" fill="none" style="stroke:var(--accent)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
-    <line x1="${X(s0)}" x2="${X(s0)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--accent)" stroke-dasharray="2 3"/>
-    <line x1="${X(be)}" x2="${X(be)}" y1="${pt}" y2="${H - pb}" style="stroke:var(--warn)" stroke-dasharray="2 3"/>
-    ${xt.map(x => `<text x="${X(x)}" y="${H - 8}" text-anchor="middle" style="fill:${x === s0 ? 'var(--accent)' : x === be ? 'var(--warn)' : 'var(--muted)'};font-size:10px">$${x.toFixed(x < 100 ? 2 : 0)}</text>`).join('')}
-  </svg>
-  <div class="note"><span style="color:var(--ink)">━</span> profit or loss at expiry &nbsp; <span style="color:var(--accent)">┅</span> if the move happened today
-    &nbsp; <span style="color:var(--accent)">┆</span> price now ${money(s0)} &nbsp; <span style="color:var(--warn)">┆</span> break-even ${money(be)}</div>`;
+function scChain(exp, span) {
+  const key = (exp || '') + '|' + (span || '');
+  if (!S.sc.chains[key]) S.sc.chains[key] = api(`/api/options/${encodeURIComponent(SYM)}?exp=${encodeURIComponent(exp || '')}${span ? '&span=' + span : ''}`)
+    .catch(e => { delete S.sc.chains[key]; throw e; });
+  return S.sc.chains[key];
 }
+const scNeedsFar = () => SC[S.sc.strat][2].some(l => l[3] === 'far');
+const scFarChoices = d => [...d.expiries, ...(d.later || [])].filter(e => daysTo(e) >= Math.max(60, d.days + 30));
+async function scLoad(exp, keep, farExp) {
+  S.sc.started = true;
+  if (!S.sc.d) $('scCtl').innerHTML = '<div class="skel"></div>';
+  try {
+    const d = await scChain(exp);
+    S.sc.d = d;
+    if (!d.expiries.length) {
+      $('scCtl').innerHTML = `<span class="faint">${esc(d.note || 'No listed options for ' + SYM + '.')}</span>`;
+      ['scLegs', 'scTiles', 'scChartBox', 'scTable', 'scNote'].forEach(id => { $(id).innerHTML = ''; });
+      return;
+    }
+    if (scNeedsFar()) {
+      const ok = scFarChoices(d);
+      const fe = farExp && ok.includes(farExp) ? farExp : (S.sc.far && ok.includes(S.sc.far.exp) ? S.sc.far.exp : ok[ok.length - 1]);
+      S.sc.far = fe ? await scChain(fe, 0.4) : null;
+    } else S.sc.far = null;
+    scLegs(keep);
+    scDraw();
+  } catch (e) { $('scCtl').innerHTML = `<span class="err">Couldn't load option prices: ${esc(e.message)}</span>`; }
+}
+function scOpen(cp, k, exp) {                              // from a click in the chain: buying that call or put
+  S.sc.strat = cp === 'c' ? 'long_call' : 'long_put';
+  S.sc.pin = k; S.sc.legs = null;
+  scLoad(exp);
+}
+
+function scLegs(keep) {                                    // the strategy's legs on this chain's strikes
+  const d = S.sc.d, def = SC[S.sc.strat][2], old = keep && S.sc.legs && S.sc.legs.length === def.length ? S.sc.legs : null;
+  const step = Math.min(0.08, Math.max(0.02, (d.em || 0.08) * 0.6));
+  const legs = def.map(([a, t, m, far], i) => {
+    const ch = far ? S.sc.far : d, leg = {a, t, m: m || 0, far: !!far, exp: ch ? ch.exp : d.exp, days: ch ? ch.days : d.days, k: null, px: null};
+    if (t === 's' || !ch) return leg;
+    const ks = scStrikes(ch, t);
+    if (!ks.length) return leg;
+    if (old && old[i] && old[i].k != null) leg.k = nearestK(ks, old[i].k);
+    else if (S.sc.pin != null && def.length === 1) leg.k = nearestK(ks, S.sc.pin);
+    else if (far) {                                        // deep in the money: the call nearest a delta of 0.80
+      const rows = ch.rows.filter(r => r.c && r.c.delta != null && ks.includes(r.k));
+      leg.k = rows.length ? rows.reduce((b, r) => Math.abs(r.c.delta - 0.8) < Math.abs(b.c.delta - 0.8) ? r : b).k : nearestK(ks, d.spot * (1 + m * step));
+    } else leg.k = nearestK(ks, d.spot * (1 + m * step));
+    return leg;
+  });
+  if (!old) for (const t of ['c', 'p']) for (const far of [false, true]) {     // a spread needs two different strikes
+    const g = legs.filter(l => l.t === t && l.far === far && l.k != null).sort((x, y) => x.m - y.m), ch = far ? S.sc.far : d;
+    if (!ch) continue;
+    const ks = scStrikes(ch, t);
+    for (let i = 1; i < g.length; i++) if (g[i].m > g[i - 1].m && g[i].k <= g[i - 1].k) {
+      const up = ks.find(k => k > g[i - 1].k); if (up != null) g[i].k = up;
+    }
+  }
+  S.sc.pin = null; S.sc.legs = legs; S.sc.day = 0;
+}
+
+function scFill(l) {                                       // the price per share each leg trades at
+  if (l.t === 's') return S.sc.d.spot;
+  if (l.px != null) return l.px;                           // a price typed in by hand
+  const o = scQuote(l) || {}, mid = o.mid || o.last || null;
+  if (S.sc.fill === 'mid') return mid;
+  return l.a > 0 ? (o.ask || mid) : (o.bid != null ? o.bid : mid);
+}
+function scIV(l) {
+  const o = scQuote(l) || {}, ch = scChainOf(l);
+  if (o.iv > 0) return o.iv;
+  const p = o.mid || o.last;
+  return (p && ivFrom(l.t, ch.spot, l.k, Math.max(l.days, 0.5) / 365, ch.rate || 0.04, p)) || scATM(ch) || 0.3;
+}
+const scVal = (l, s, t) => l.t === 's' ? s
+  : (l.days - t <= 0 ? Math.max(l.t === 'c' ? s - l.k : l.k - s, 0) : bsVal(l.t, s, l.k, (l.days - t) / 365, l.iv, l.r));
+const scPL = (L, s, t) => L.reduce((a, l) => a + l.a * l.n * (scVal(l, s, t) - (l.fill || 0)), 0);
+
+function scMetrics(L) {
+  const d = S.sc.d, s0 = d.spot, r = d.rate || 0.04, opt = L.filter(l => l.t !== 's');
+  const T = Math.min(...opt.map(l => l.days)), n = S.sc.qty * 100;
+  const net = L.reduce((a, l) => a + l.a * l.n * (l.fill || 0), 0);                 // + = paid at the start
+  const top = Math.max(s0, ...opt.map(l => l.k)) * 3, N = 3000;
+  const xs = [...Array.from({length: N + 1}, (_, i) => Math.max(top * i / N, 1e-6)), ...opt.map(l => l.k)].sort((a, b) => a - b);
+  const pl = xs.map(x => scPL(L, x, T));
+  const slope = (scPL(L, top * 1.5, T) - scPL(L, top, T)) / (top * 0.5);            // $ per $1 rise beyond the grid
+  const unlimUp = slope > 0.5, unlimDn = slope < -0.5;
+  const maxP = unlimUp ? Infinity : Math.max(...pl), maxL = unlimDn ? Infinity : -Math.min(...pl);
+  const bes = [];
+  for (let i = 1; i < xs.length; i++) {
+    const a = pl[i - 1], b = pl[i];
+    if ((a < 0 && b >= 0) || (a >= 0 && b < 0)) {
+      const x = b === a ? xs[i] : xs[i - 1] + (0 - a) * (xs[i] - xs[i - 1]) / (b - a);
+      if (x > s0 * 0.02 && !bes.some(y => Math.abs(y - x) < s0 * 0.001)) bes.push(x);
+    }
+  }
+  const sigma = scATM(d) || 0.3, tau = Math.max(T, 0.5) / 365, mu = Math.log(s0) + (r - sigma * sigma / 2) * tau, sd = sigma * Math.sqrt(tau);
+  const cdf = x => ncdf((Math.log(x) - mu) / sd);
+  let pop = 0;                                             // the chance of a profit at expiry under the options' own pricing
+  for (let i = 1; i < xs.length; i++) {
+    const w = (pl[i - 1] > 0) + (pl[i] > 0);
+    if (w) pop += w / 2 * (cdf(xs[i]) - cdf(xs[i - 1]));
+  }
+  if (pl[pl.length - 1] > 0) pop += 1 - cdf(xs[xs.length - 1]);
+  const g = {d: 0, g: 0, th: 0, ve: 0};                    // the position's greeks now
+  for (const l of L) {
+    if (l.t === 's') { g.d += l.a * l.n; continue; }
+    const x = bsGreeks(l.t, s0, l.k, Math.max(l.days, 0.5) / 365, l.iv, r);
+    g.d += l.a * l.n * x.d; g.g += l.a * l.n * x.g; g.th += l.a * l.n * x.th; g.ve += l.a * l.n * x.ve;
+  }
+  return {T, net, maxP, maxL, unlimUp, unlimDn, bes: bes.slice(0, 3), pop, sigma, sd, g, n, strikes: opt.map(l => l.k)};
+}
+
+function scDraw() {
+  const d = S.sc.d, legs = S.sc.legs; if (!d || !legs) return;
+  const def = SC[S.sc.strat], qty = S.sc.qty, n = qty * 100, r = d.rate || 0.04;
+  const L = legs.map(l => Object.assign({}, l, {n, fill: scFill(l), iv: l.t === 's' ? 0 : scIV(l), r}));
+  const m = scMetrics(L);
+  S.sc.L = L; S.sc.m = m;
+  // controls
+  const opts = SC_GROUPS.map(([g, ks]) => `<optgroup label="${g}">${ks.map(k => `<option value="${k}" ${k === S.sc.strat ? 'selected' : ''}>${SC[k][0]}</option>`).join('')}</optgroup>`).join('');
+  const exps = d.expiries.map(e => `<option value="${e}" ${e === d.exp ? 'selected' : ''}>${dayYear(e)} · ${daysTo(e)} days</option>`).join('');
+  const warn = [];
+  L.forEach(l => { if (l.t !== 's' && (l.k == null || !(l.fill > 0))) warn.push(`No price for the ${l.k == null ? '' : '$' + kTxt(l.k) + ' '}${l.t === 'c' ? 'call' : 'put'} right now: it counts as $0 until you type one in.`); });
+  for (const t of ['c', 'p']) {
+    const g = L.filter(l => l.t === t && !l.far && l.k != null).sort((x, y) => x.m - y.m);
+    for (let i = 1; i < g.length; i++) if (g[i].m > g[i - 1].m && g[i].k <= g[i - 1].k)
+      warn.push(`The ${t === 'c' ? 'call' : 'put'} strikes are out of the usual order for a ${def[0].toLowerCase()}: the results are for the legs as entered.`);
+  }
+  if (S.sc.far && S.sc.far.days <= d.days) warn.push('The long call should expire after the call you sell.');
+  if (scNeedsFar() && !S.sc.far) warn.push('No expiry far enough out for the long-dated call.');
+  $('scCtl').innerHTML = `<div class="sc-ctl">
+      <label>Strategy <select class="sel" id="scStrat">${opts}</select></label>
+      <label>Expiry <select class="sel" id="scExp">${exps}</select></label>
+      <label>Contracts <input class="sel sc-qty" id="scQty" type="number" min="1" max="100" step="1" value="${qty}"></label>
+      <span class="seg" id="scFill"><button data-f="ba" class="${S.sc.fill === 'ba' ? 'on' : ''}" data-tip-h="Bid/ask" data-tip="Buy at the ask and sell at the bid: what you would pay and get with market orders.">Bid/ask</button><button data-f="mid" class="${S.sc.fill === 'mid' ? 'on' : ''}" data-tip-h="Mid" data-tip="Every leg at the middle of its bid and ask: what a patient limit order might get.">Mid</button></span>
+      <button class="icon-btn" id="scRef" data-tip-h="Refresh" data-tip="Get the latest option prices.">↻</button>
+    </div>
+    <div class="note sc-desc"><b>${def[0]}.</b> ${def[1]}</div>${warn.length ? `<div class="note sc-warn">${warn.map(esc).join(' ')}</div>` : ''}`;
+  // legs
+  const kOpts = l => scStrikes(scChainOf(l), l.t).map(k => `<option value="${k}" ${k === l.k ? 'selected' : ''}>${kTxt(k)}</option>`).join('');
+  const farOpts = () => scFarChoices(d).map(e => `<option value="${e}" ${S.sc.far && e === S.sc.far.exp ? 'selected' : ''}>${dayYear(e)} · ${daysTo(e)} days</option>`).join('');
+  const th = (l, t, cls = 'r') => `<th class="${cls}">${tipSpan(l, t)}</th>`;
+  $('scLegs').innerHTML = `<table class="t sc-legs"><thead><tr>${th('Leg', 'What you buy or sell, per the strategy.', '')}${th('Expiry', 'When the option expires.', '')}
+      ${th('Strike', 'The price the option lets its owner buy (call) or sell (put) the stock at. Pick another to change the strategy.')}
+      ${th('Bid', 'What buyers pay now, per share.')}${th('Ask', 'What sellers ask now, per share.')}
+      ${th('Your price', 'The price per share used here: the ask when buying and the bid when selling (or the middle). Type your own to try another fill.')}
+      ${th('IV', 'Implied volatility: the yearly swing this price assumes. Used to value the option before expiry.')}
+      ${th('Delta', 'About how much the leg gains per $1 rise in the stock, per share.')}
+      ${th('Cash', 'Money paid (−) or received (+) for this leg, for all contracts.')}</tr></thead><tbody>
+    ${L.map((l, i) => {
+      const o = scQuote(l) || {}, cash = -l.a * l.n * (l.fill || 0);
+      if (l.t === 's') return `<tr><td><b class="up">Buy</b> ${n.toLocaleString()} shares</td><td class="faint">—</td><td class="r num">—</td>
+        <td class="r num" colspan="3">${money(d.spot)} a share${d.spot_src === 'close' ? ' (last close)' : ''}</td><td class="r num">—</td><td class="r num">1.00</td>
+        <td class="r num down">${scSign(cash)}</td></tr>`;
+      const word = (l.t === 'c' ? 'call' : 'put') + (qty > 1 ? 's' : '');
+      return `<tr><td><b class="${l.a > 0 ? 'up' : 'down'}">${l.a > 0 ? 'Buy' : 'Sell'}</b> ${qty} ${word}</td>
+        <td>${l.far ? `<select class="sel" id="scFar">${farOpts()}</select>` : `${dayYear(l.exp)} · ${l.days} days`}</td>
+        <td class="r"><select class="sel sc-k" data-i="${i}">${kOpts(l)}</select></td>
+        <td class="r num">${opx(o.bid)}</td><td class="r num">${opx(o.ask)}</td>
+        <td class="r"><input class="sel sc-px${legs[i].px != null ? ' custom' : ''}" data-i="${i}" type="number" min="0" step="0.01" value="${l.fill != null ? l.fill.toFixed(2) : ''}"></td>
+        <td class="r num">${pctS(l.iv, 1)}</td><td class="r num">${gk(o.delta, 2)}</td>
+        <td class="r num ${cash > 0 ? 'up' : cash < 0 ? 'down' : ''}">${scSign(cash)}</td></tr>`;
+    }).join('')}
+    <tr class="sc-net"><td colspan="8">${m.net > 0 ? 'You pay' : 'You collect'} (${qty} contract${qty > 1 ? 's' : ''}, before fees)</td>
+      <td class="r num ${m.net > 0 ? 'down' : 'up'}">${scSign(-m.net)}</td></tr></tbody></table>`;
+  // the key numbers
+  const st = S.sc.strat, short = L.find(l => l.a < 0 && l.t !== 's');
+  let tied = null, tiedS = '';
+  if (st === 'csp' || st === 'short_put') { tied = short.k * n; tiedS = st === 'csp' ? 'cash set aside to buy the shares at the strike' : 'if secured with cash; a margin account can need less'; }
+  else if (st === 'short_call') tiedS = 'needs a margin account: the risk has no limit';
+  else if (m.net > 0) { tied = m.net; tiedS = st === 'covered_call' ? 'the shares, less the call premium' : 'what you pay up front'; }
+  else if (isFinite(m.maxL)) { tied = m.maxL; tiedS = 'the most you can lose, held by your broker'; }
+  const s0 = d.spot, ror = isFinite(m.maxP) && isFinite(m.maxL) && m.maxL > 0 ? m.maxP / m.maxL : null;
+  const tile = (l, tip, v, s, cls = '') => `<div class="tile"><div class="l">${tipSpan(l, tip)}</div><div class="big num ${cls}">${v}</div><div class="s">${s}</div></div>`;
+  const expDay = dayYear(L.find(l => l.t !== 's' && l.days === m.T).exp);
+  const g = m.g;
+  $('scTiles').innerHTML = `<div class="odds-top">
+      ${m.net > 0 ? tile('You pay', 'The cash out at the start, for all contracts, before fees.', money(m.net), `${qty} contract${qty > 1 ? 's' : ''} · ${S.sc.fill === 'mid' ? 'at mid prices' : 'buying at the ask, selling at the bid'}`)
+        : tile('You collect', 'The cash in at the start, for all contracts, before fees.', money(-m.net), `${qty} contract${qty > 1 ? 's' : ''} · ${S.sc.fill === 'mid' ? 'at mid prices' : 'buying at the ask, selling at the bid'}`, 'up')}
+      ${tile('Max profit', 'The most the position can make by the first expiry.', m.unlimUp ? 'No limit' : scSign(m.maxP), m.unlimUp ? 'the higher the stock, the more' : ror != null ? `${pctS(ror, 0)} of the most you can lose` : 'at expiry', 'up')}
+      ${tile('Max loss', 'The most the position can lose by the first expiry.', m.unlimDn ? 'No limit' : scSign(-m.maxL), m.unlimDn ? 'the higher the stock, the more' : `at expiry, ${expDay}`, 'down')}
+      ${tile('Break-even', 'Where the stock has to be at expiry for the position to make $0.', m.bes.length ? m.bes.map(b => money(b)).join(' · ') : '—',
+        m.bes.length ? m.bes.map(b => pctTxt(b / s0 - 1, 1)).join(' · ') + ` from ${money(s0)}` : 'no break-even at expiry')}
+      ${tile('Chance of profit', "The chance the stock ends where the position makes money, from the options' own implied volatility: what the market is pricing, not a forecast.", pctS(m.pop, 0), `market-implied, at expiry (IV ${pctS(m.sigma, 0)})`)}
+      ${tile('Money tied up', 'Cash or collateral the position needs while it is open.', tied == null ? '—' : money(tied), tiedS)}
+    </div>
+    <div class="sc-greeks">Position now:
+      <span>${tipSpan('Delta', 'How much the whole position gains per $1 rise in the stock, in dollars: like owning that many shares.')} <b>${(g.d >= 0 ? '+' : '−') + Math.abs(g.d).toFixed(0)}</b> (moves like ${Math.abs(Math.round(g.d))} share${Math.abs(Math.round(g.d)) === 1 ? '' : 's'} ${g.d >= 0 ? 'owned' : 'sold short'})</span>
+      <span>${tipSpan('Theta', 'What the position gains or loses each day from time passing, if nothing else changes.')} <b>${scSign(g.th)}</b> a day</span>
+      <span>${tipSpan('Vega', 'What the position gains or loses if implied volatility rises 1 point.')} <b>${scSign(g.ve)}</b> per IV point</span>
+      <span>${tipSpan('Gamma', 'How much the position delta changes per $1 move in the stock.')} <b>${(g.g >= 0 ? '+' : '−') + Math.abs(g.g).toFixed(1)}</b> delta per $1</span></div>`;
+  // the chart and the day slider
+  S.sc.day = Math.min(S.sc.day, m.T);
+  $('scChartBox').innerHTML = `<div class="sc-day">${tipSpan('Value on', 'Profit or loss if you closed the position on this day, at today\'s implied volatility.')}
+      <b id="scDayLbl"></b><input type="range" id="scDay" min="0" max="${m.T}" step="1" value="${S.sc.day}" ${m.T ? '' : 'disabled'}></div>
+    <div class="sc-chart" id="scChart"></div><div class="note" id="scLegend"></div>`;
+  scDrawChart();
+  $('scNote').innerHTML = `Option prices are Alpaca's free indicative quotes (close to, not exactly, the exchanges'). Values before expiry are Black-Scholes
+    estimates at today's implied volatility and a ${pctS(r, 0)} interest rate; real prices also move when volatility changes. Fees and dividends are left out,
+    and US stock options can be assigned early, most often just before a dividend. A what-if tool, not a signal: see what our tests found about trading options above.`;
+}
+
+function scDayWord(t) {
+  const dt = new Date(Date.now() + t * 864e5).toLocaleDateString('en-US', {timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric'});
+  return t === 0 ? `today, ${dt}` : `${dt}, in ${t} day${t > 1 ? 's' : ''}`;
+}
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw) || raw;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const kUsd = v => (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + (Math.abs(v) >= 1e4 ? (Math.abs(v) / 1e3).toFixed(0) + 'K' : Math.abs(v) >= 1e3 ? (Math.abs(v) / 1e3).toFixed(1) + 'K' : Math.round(Math.abs(v)));
+
+function scDrawChart() {
+  const L = S.sc.L, m = S.sc.m, d = S.sc.d; if (!L || !m) return;
+  const s0 = d.spot, T = m.T, t = S.sc.day, expDay = dayYear(L.find(l => l.t !== 's' && l.days === T).exp);
+  $('scDayLbl').textContent = t >= T ? `expiry, ${expDay}` : scDayWord(t);
+  const W = Math.round(Math.max(420, Math.min(1500, ($('scCard').clientWidth || 900) - 56))), H = 300, pl = 66, pr = 14, pt = 12, pb = 28;
+  const sd = Math.max(m.sd, 0.03);
+  let x0 = s0 * Math.exp(-2.2 * sd), x1 = s0 * Math.exp(2.2 * sd);
+  for (const k of [...m.strikes, ...m.bes]) { x0 = Math.min(x0, k * 0.97); x1 = Math.max(x1, k * 1.03); }
+  const N = 240, xs = Array.from({length: N + 1}, (_, i) => x0 + (x1 - x0) * i / N);
+  const ex = xs.map(x => scPL(L, x, T)), on = t < T ? xs.map(x => scPL(L, x, t)) : null;
+  let lo = Math.min(0, ...ex, ...(on || [])), hi = Math.max(0, ...ex, ...(on || []));
+  const pad = (hi - lo) * 0.08 || 50; lo -= pad; hi += pad;
+  const X = x => pl + (x - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  const pts = arr => arr.map((v, i) => `${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  const y0 = Y(0);
+  const yt = niceTicks(lo, hi, 5), xt = niceTicks(x0, x1, 7);
+  const vline = (x, color, dash) => `<line x1="${X(x).toFixed(1)}" x2="${X(x).toFixed(1)}" y1="${pt}" y2="${H - pb}" style="stroke:${color}" stroke-dasharray="${dash}"/>`;
+  $('scChart').innerHTML = `<svg class="pay" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Profit or loss against the stock price">
+      <defs><clipPath id="scUp"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath><clipPath id="scDn"><rect x="0" y="${y0}" width="${W}" height="${H - y0}"/></clipPath></defs>
+      ${yt.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end" style="fill:var(--muted);font-size:10px">${kUsd(v)}</text>`).join('')}
+      ${xt.map(x => `<text x="${X(x)}" y="${H - 9}" text-anchor="middle" style="fill:var(--muted);font-size:10px">$${x < 10 ? x.toFixed(2) : x.toLocaleString('en-US', {maximumFractionDigits: 1})}</text>`).join('')}
+      <polygon points="${X(x0)},${y0} ${pts(ex)} ${X(x1)},${y0}" clip-path="url(#scUp)" style="fill:var(--upbg)"/>
+      <polygon points="${X(x0)},${y0} ${pts(ex)} ${X(x1)},${y0}" clip-path="url(#scDn)" style="fill:var(--downbg)"/>
+      <line x1="${pl}" x2="${W - pr}" y1="${y0}" y2="${y0}" style="stroke:var(--faint)"/>
+      ${m.strikes.map(k => vline(k, 'var(--line2)', '1 3')).join('')}
+      ${vline(s0, 'var(--muted)', '3 3')}${m.bes.map(b => vline(b, 'var(--warn)', '3 3')).join('')}
+      <polyline points="${pts(ex)}" fill="none" style="stroke:var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+      ${on ? `<polyline points="${pts(on)}" fill="none" style="stroke:var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` : ''}
+      <g id="scHov" style="display:none"><line id="scHl" y1="${pt}" y2="${H - pb}" style="stroke:var(--muted)"/>
+        <circle id="scHe" r="4" style="fill:var(--ink);stroke:var(--panel);stroke-width:2"/>${on ? '<circle id="scHo" r="4" style="fill:var(--accent);stroke:var(--panel);stroke-width:2"/>' : ''}</g>
+      <rect id="scHit" x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}" style="fill:transparent;cursor:crosshair"/>
+    </svg><div class="sc-tip" id="scTip" hidden></div>`;
+  const svg = $('scChart').querySelector('svg'), hov = $('scHov'), tip = $('scTip');
+  const onWord = t === 0 ? 'Today' : `In ${t} day${t > 1 ? 's' : ''}`;
+  $('scHit').onmousemove = e => {
+    const rc = svg.getBoundingClientRect(), px = (e.clientX - rc.left) * W / rc.width, x = x0 + (px - pl) / (W - pl - pr) * (x1 - x0);
+    const ve = scPL(L, x, T), vo = on ? scPL(L, x, t) : null;
+    hov.style.display = '';
+    $('scHl').setAttribute('x1', X(x)); $('scHl').setAttribute('x2', X(x));
+    $('scHe').setAttribute('cx', X(x)); $('scHe').setAttribute('cy', Y(ve));
+    if (on) { $('scHo').setAttribute('cx', X(x)); $('scHo').setAttribute('cy', Y(vo)); }
+    const row = (lab, v, c) => `<div class="row"><span><i style="background:${c}"></i>${lab}</span><b class="num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${scSign(v)}</b></div>`;
+    tip.innerHTML = `<div class="row"><span>${esc(SYM)} at</span><b class="num">${money(x)} <span class="faint">(${pctTxt(x / s0 - 1, 1)})</span></b></div>`
+      + (on ? row(onWord, vo, 'var(--accent)') : '') + row(`At expiry, ${expDay}`, ve, 'var(--ink)');
+    tip.hidden = false;
+    const left = (e.clientX - rc.left) + 14, w = tip.offsetWidth;
+    tip.style.left = (left + w > rc.width ? left - w - 28 : left) + 'px';
+    tip.style.top = Math.max(0, (e.clientY - rc.top) - tip.offsetHeight / 2) + 'px';
+  };
+  $('scHit').onmouseleave = () => { hov.style.display = 'none'; tip.hidden = true; };
+  $('scLegend').innerHTML = `<span style="color:var(--ink)">━</span> at expiry, ${expDay} &nbsp; ${on ? `<span style="color:var(--accent)">━</span> ${t === 0 ? 'today' : 'on ' + scDayWord(t)} &nbsp; ` : ''}
+    <span style="color:var(--muted)">┆</span> price now ${money(s0)} &nbsp; ${m.bes.length ? `<span style="color:var(--warn)">┆</span> break-even &nbsp; ` : ''}<span style="color:var(--line2)">┆</span> strikes`;
+  // profit or loss at a few prices
+  const moves = m.sd < 0.04 ? [-0.1, -0.05, -0.025, 0, 0.025, 0.05, 0.1] : m.sd < 0.1 ? [-0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2] : [-0.4, -0.2, -0.1, 0, 0.1, 0.2, 0.4];
+  const cell = v => `<td class="r num ${v > 0.005 ? 'up' : v < -0.005 ? 'down' : ''}">${scSign(Math.round(v * 100) / 100)}</td>`;
+  $('scTable').innerHTML = `<div class="tw"><table class="t"><thead><tr><th>If ${esc(SYM)} is at</th>
+      ${moves.map(mv => `<th class="r">${money(s0 * (1 + mv))}<div class="faint">${mv ? pctTxt(mv, 1) : 'unchanged'}</div></th>`).join('')}</tr></thead><tbody>
+      ${on ? `<tr><td>${t === 0 ? 'Today' : 'On ' + scDayWord(t)}</td>${moves.map(mv => cell(scPL(L, s0 * (1 + mv), t))).join('')}</tr>` : ''}
+      <tr><td>At expiry, ${expDay}</td>${moves.map(mv => cell(scPL(L, s0 * (1 + mv), T))).join('')}</tr></tbody></table></div>`;
+}
+
+$('scCard').addEventListener('change', e => {
+  const el = e.target, legs = S.sc.legs;
+  if (el.id === 'scStrat') { S.sc.strat = el.value; localStorageSet('scStrat', el.value); S.sc.legs = null; scLoad(S.sc.d && S.sc.d.exp); }
+  else if (el.id === 'scExp') scLoad(el.value, true);
+  else if (el.id === 'scFar') scLoad(S.sc.d.exp, true, el.value);
+  else if (el.id === 'scQty') { S.sc.qty = Math.min(100, Math.max(1, Math.round(+el.value || 1))); scDraw(); }
+  else if (el.classList.contains('sc-k') && legs) { const l = legs[+el.dataset.i]; l.k = +el.value; l.px = null; scDraw(); }
+  else if (el.classList.contains('sc-px') && legs) { const v = parseFloat(el.value); legs[+el.dataset.i].px = v >= 0 ? v : null; scDraw(); }
+});
+$('scCard').addEventListener('click', e => {
+  const b = e.target.closest('#scFill button');
+  if (b && S.sc.legs) { S.sc.fill = b.dataset.f; S.sc.legs.forEach(l => { l.px = null; }); scDraw(); return; }
+  if (e.target.closest('#scRef')) { S.sc.chains = {}; scLoad(S.sc.d && S.sc.d.exp, true, S.sc.far && S.sc.far.exp); }
+});
+$('scCard').addEventListener('input', e => { if (e.target.id === 'scDay') { S.sc.day = +e.target.value; scDrawChart(); } });
+new IntersectionObserver((ents, ob) => { if (ents.some(x => x.isIntersecting)) { ob.disconnect(); if (!S.sc.started) scLoad(S.optd ? S.optd.exp : ''); } },
+  {rootMargin: '300px'}).observe($('scCard'));
+document.addEventListener('themechange', () => scDrawChart());
 
 $('optNote').innerHTML = `<b>What our tests found about trading options</b> (our research log: options_research.py, options_survey.py,
   wcb_calls_30d.py, options_30d_signals.py):

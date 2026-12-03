@@ -35,14 +35,14 @@ It uses free data: an [Alpaca](https://alpaca.markets) account for prices and ne
 - **Live prices:** real-time trades for up to 30 symbols on screen, updated every 2 seconds while the market trades. After the close and overnight (8 pm – 4 am ET), a newer trade on another exchange or in the overnight session replaces IEX's last one, about 15 minutes late, and the page says which you're seeing.
 - **News in seconds** from Benzinga (through Alpaca's live stream), Yahoo Finance, Nasdaq.com and Canadian press releases. Repeats are removed, and every story is tagged and given a positive or negative tone.
 - **A stock page modelled on a broker's:**
-  - a chart with intervals, pre/after-hours bars, EMA, VWAP, moving averages, RSI and MACD panes, and lines you draw;
+  - a chart with intervals, pre/after-hours bars, moving averages, volume and lines you draw;
   - market details and financials;
   - Wall Street's targets and estimates, with each estimate's period;
-  - an option chain with greeks and a profit/loss calculator;
+  - an option chain with greeks, and a calculator for 15 option strategies, from single calls and puts to spreads, iron condors and covered calls;
   - every big holder.
 - **Insider trades:** every Form 4 buy and sale, by stock or filing by filing, with cluster, CEO/CFO and size filters.
 - **Unusual options activity:** a market scan every 20 minutes for contracts trading far beyond their open interest.
-- **Honest signals:** only rules that passed historical testing give a buy/sell signal. Indicators that failed testing (RSI, MACD, EMA, VWAP) stay on the chart as reading tools, with their test results in their tooltips.
+- **Honest signals:** only rules that passed historical testing give a buy/sell signal. EMA, RSI, MACD and VWAP failed testing and were taken off the chart; the 50- and 200-day averages stay as reading tools, with their test results in their tooltips.
 - **Fast:**
   - pages draw from saved copies at once, then refresh;
   - the server warms up your watchlist's pages in the background;
@@ -186,16 +186,17 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Card | What it shows |
 |---|---|
 | Header | Price (live), change over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button |
-| Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Pre/after hours:** 4 am – 8 pm, drawn lighter. **Indicators:** EMA 9/21, VWAP, 50/200-day averages, volume, current-price line, RSI 14 and MACD 12/26/9 in their own panes that zoom with the chart. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
+| Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Pre/after hours:** 4 am – 8 pm, drawn lighter. **Indicators:** 50/200-day averages, volume and a current-price line. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
 | Watchlist | Your watchlist with live prices, beside the chart |
 | Market details | **Market:** open, live IEX bid/ask/last sale with sizes, high, low, volume, average volume, previous close, 52-week high/low, exchange. **Financials:** market cap and P/E at today's price, forward P/E, EPS, dividend yield, beta, revenue, profit margin. Funds show family, assets, expense ratio and yield instead. **Earnings chart:** the last 8 reports' EPS against estimates (beats green, misses red, the next estimate hollow), or quarterly revenue. |
 | Tiles | Change over 1D, 1W, 1M, 3M, YTD and 1Y; 52-week range; 50/200-day averages; dollar volume; expected move; implied volatility; next earnings date |
 | Buy/sell signal | Only on funds where a tested rule applies (see above) |
 | Wall Street analysts | Average, median, high and low 12-month targets, ratings, earnings and revenue estimates (with each period's end month and the next report date), each firm's latest call, how past targets on this stock turned out a year later, and the company's own guidance from its headlines |
 | Before and after earnings | Every past report day by day (7 days before, the reaction, 7 days after), beats against misses, and what the all-company study found |
-| Lean, expected move by expiry | The news score with its reasons; the move option prices imply about 1 week, 1 month and 3 months out |
-| Options | **Chain:** any expiry; calls, puts or both; strike, break-even, % to break-even, open interest, volume, IV, delta, gamma, theta, vega, mid, change, bid, ask. **Calculator:** click a contract for cost, break-even, most you can lose, the market's odds, daily time decay and a profit/loss chart. **Cheap or expensive:** today's implied volatility against its weekly history since February 2024. **Unusual activity** in this stock. |
-| Insider trades | Two years of Form 4 filings of every kind (buys, sales, option exercises, grants, gifts, tax withholding), following the window at the top or all at once; sortable |
+| Lean, expected move by expiry | The news score, split into headline tone and analyst calls, with every headline that counted (+1 or −1) and a link to it; the move option prices imply about 1 week, 1 month and 3 months out |
+| Options | **Chain:** any expiry; calls, puts or both; strike, break-even, % to break-even, open interest, volume, IV, delta, gamma, theta, vega, mid, change, bid, ask. Click a contract to open it in the strategy calculator. **Cheap or expensive:** today's implied volatility against its weekly history since February 2024. **Unusual activity** in this stock. |
+| Strategy calculator | What 15 strategies could make or lose on this stock, priced from its option quotes: long and short calls and puts; bull and bear call and put spreads; long straddle and strangle; iron condor and iron butterfly; covered call, cash-secured put and poor man's covered call. Legs trade at the bid or ask (or the middle), and any strike, price or number of contracts can be changed. It shows what you pay or collect, max profit and loss, break-evens, the market-implied chance of profit, money tied up and the position's greeks, with a chart of profit or loss at expiry and on any day before it (Black-Scholes at each leg's implied volatility), and a hover readout. |
+| Insider trades | Two years of Form 4 filings of every kind (buys, sales, option exercises, grants, gifts, tax withholding), following the window at the top (the latest 25 when it has none) or all at once; sortable |
 | Valuation, buybacks and short interest | P/E, price/book, price/sales (today's price, last 12 months), profitability, buyback and payout yields, share-count change, days to cover, % of shares sold short, each ranked in tenths against all liquid US stocks |
 | Big holders | Every institution in the latest quarter's 13F filings and every insider with a reported position or a Form 4 filing in the last 2 years, in one list: shares, % of the company, value at today's price, the quarter's change. Insiders show their latest trade with its price per share; the Insiders view adds the average price of their open-market buys and how today's price compares (hover for each purchase). Filters and search. |
 | Headlines | This stock's headlines from all sources, filtered by category and tone |
@@ -274,7 +275,7 @@ Every card has its own endpoint, so cards load independently:
 | `GET /api/news/{sym}?days=N` | The stock's headlines from all sources |
 | `GET /api/analysts/{sym}` | Targets, ratings, estimates, calls, past-target record, company forecasts |
 | `GET /api/earnreact/{sym}` | Before and after earnings |
-| `GET /api/options/{sym}?exp=`, `/api/term/{sym}`, `/api/ivrank/{sym}` | Option chain; expected move by expiry; cheap or expensive |
+| `GET /api/options/{sym}?exp=&span=`, `/api/term/{sym}`, `/api/ivrank/{sym}` | Option chain; expected move by expiry; cheap or expensive |
 | `GET /api/insiders/{sym}`, `/api/holders/{sym}`, `/api/fundamentals/{sym}` | Insider filings; big holders; valuation and short interest |
 | `GET /api/signal/{sym}`, `/api/signals` | Tested buy/sell rules |
 | `GET /api/profile/{sym}` | The company summary |

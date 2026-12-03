@@ -38,14 +38,12 @@
       <div class="chart-tools">
         <div class="seg" id="tfSel" title="Bar length"></div>
         <button class="tbtn" id="extBtn">Pre/after hours</button>
-        <div class="dd" id="indDD"><button class="tbtn" id="indBtn" title="Lines and panes on the chart">Indicators <b id="indN"></b> ▾</button>
+        <div class="dd" id="indDD"><button class="tbtn" id="indBtn" title="Lines on the chart">Indicators <b id="indN"></b> ▾</button>
           <div class="dd-menu" id="ind" hidden></div></div>
         <div class="spacer"></div>
         <div class="draw" id="draw"></div>
       </div>
       <div class="card-b pad" style="padding-top:6px"><div id="chart"></div>
-        <div class="subchart" id="subRsi" hidden><span class="sc-l">RSI 14</span><div class="sc-c"></div></div>
-        <div class="subchart" id="subMacd" hidden><span class="sc-l">MACD 12, 26, 9</span><div class="sc-c"></div></div>
         <div class="draw-list" id="drawList"></div>
         <div class="note" style="margin-top:6px" id="legend"></div></div>
     </section>
@@ -92,15 +90,24 @@
   </div>
 
   <section class="card" id="optCard">
-    <div class="card-h"><h2>Options</h2><span class="sub" id="optSub">Option chain · click a contract to price it</span>
+    <div class="card-h"><h2>Options</h2><span class="sub" id="optSub">Option chain · click a contract to open it in the strategy calculator below</span>
       <div class="spacer"></div><div class="seg" id="optView" title="Calls, puts, or both side by side"></div><select class="sel" id="optExp" title="Expiry date"></select><button class="icon-btn" id="optRef" title="Refresh prices">↻</button></div>
     <div class="card-b pad" id="optSum"><span class="faint">Loads when you scroll here.</span></div>
     <div class="card-b pad iv-box" id="ivBox"></div>
     <div class="card-b opt-wrap"><table class="t opt" id="optT"><thead id="optH"></thead><tbody id="optB"></tbody></table></div>
     <div class="card-b pad" id="optMore"></div>
     <div class="card-b pad" id="uoaBox" hidden></div>
-    <div class="card-b pad opt-calc" id="optCalc" hidden></div>
     <div class="card-b pad note" id="optNote"></div>
+  </section>
+
+  <section class="card" id="scCard">
+    <div class="card-h"><h2>Strategy calculator</h2><span class="sub" id="scSub">What an options strategy could make or lose, priced from today's quotes</span></div>
+    <div class="card-b pad" id="scCtl"><span class="faint">Loads when you scroll here.</span></div>
+    <div class="card-b sc-legs-wrap" id="scLegs"></div>
+    <div class="card-b pad" id="scTiles"></div>
+    <div class="card-b pad sc-chart-wrap" id="scChartBox"></div>
+    <div class="card-b pad" id="scTable"></div>
+    <div class="card-b pad note" id="scNote"></div>
   </section>
 
   <section class="card">
