@@ -33,6 +33,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
+from .crypto import COINS, change_24h
+
 NY = ZoneInfo("America/New_York")
 WS_URL = "wss://stream.data.alpaca.markets/v1beta1/news"
 DATA = "https://data.alpaca.markets"
@@ -169,7 +171,8 @@ class Quotes:
             with self.lock:
                 for k in [k for k, t in self.want.items() if now - t > 600]:
                     del self.want[k]
-                us = [k for k in self.want if not k.endswith(CA_KEY) and now - self.val.get(k, (0, None))[0] > 30]
+                us = [k for k in self.want if not k.endswith(CA_KEY) and k not in COINS and now - self.val.get(k, (0, None))[0] > 30]
+                cr = [k for k in self.want if k in COINS and now - self.val.get(k, (0, None))[0] > 30]
                 ca = [k for k in self.want if k.endswith(CA_KEY) and now - self.val.get(k, (0, None))[0] > 120]
             got = {}
             for i in range(0, len(us), 100):
@@ -181,6 +184,11 @@ class Quotes:
                     pass
             if ca:
                 got.update(_yahoo_changes(ca))
+            if cr:                                            # coins: 24-hour change (2026-12-03)
+                try:
+                    got.update(change_24h(self.get, cr))
+                except Exception:
+                    pass
             if got:
                 with self.lock:
                     for k, v in got.items():
@@ -432,8 +440,12 @@ class LiveNews:
                     out.append({"s": s, "lab": "TSX", "q": yahoo_symbol("TSX", s), "m": "CA", "w": False,
                                 "href": f"https://money.tmx.com/en/quote/{s}", "top": True})
                 continue
+            if s in COINS:                                    # a coin (2026-12-03): its 24-hour move and its page
+                out.append({"s": s, "lab": "", "q": s, "m": "CRYPTO", "w": s in watch, "href": f"/crypto/{COINS[s]['short']}",
+                            "top": s in watch})
+                continue
             if names and s not in names and not s.startswith("^"):
-                continue                                      # not a US listing (private .PVT, foreign, crypto): no chip
+                continue                                      # not a US listing (private .PVT, foreign, other coins): no chip
             ca = s in u.ca_us
             out.append({"s": s, "lab": "CA" if ca else "", "q": s if s in names else "", "m": "CA" if ca else "US",
                         "w": s in watch, "href": f"/stock/{s}" if s in names else None,
@@ -452,7 +464,7 @@ class LiveNews:
             top, w = any(c["top"] for c in ch), any(c["w"] for c in ch)
             ok = {"top": top, "watch": w, "all": True,
                   "us": any(c["m"] == "US" and c["top"] for c in ch),
-                  "ca": any(c["m"] == "CA" for c in ch)}.get(scope, top)
+                  "ca": any(c["m"] == "CA" for c in ch), "crypto": any(c["m"] == "CRYPTO" for c in ch)}.get(scope, top)
             if not ok:
                 continue
             ch = ch[:5]

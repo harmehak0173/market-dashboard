@@ -1,6 +1,6 @@
 # Stock Analysis Dashboard
 
-A stock-market dashboard that runs on your own computer. It brings live prices, news from several sources within seconds, insider trades, options data and a detailed page for every stock into one place. Behind it is a research project that tested dozens of trading ideas on 10–26 years of market data. Only one rule survived: the **weak-close bounce on QQQ**, described below with its full record.
+A stock-market dashboard that runs on your own computer. It brings live prices, news from several sources within seconds, insider trades, options data and a detailed page for every stock into one place, with a crypto view for Bitcoin, Ether and Solana. Behind it is a research project that tested dozens of trading ideas on 10–26 years of market data. Only one rule survived: the **weak-close bounce on QQQ**, described below with its full record.
 
 It uses free data: an [Alpaca](https://alpaca.markets) account for prices and news, plus public data from Yahoo Finance, Nasdaq, OpenInsider, FINRA and the SEC. It never places orders.
 
@@ -17,6 +17,7 @@ It uses free data: an [Alpaca](https://alpaca.markets) account for prices and ne
 - [What else was tested](#what-else-was-tested)
 - [The main page, card by card](#the-main-page-card-by-card)
 - [The stock page, card by card](#the-stock-page-card-by-card)
+- [The crypto view](#the-crypto-view)
 - [How it gets its data](#how-it-gets-its-data)
 - [How it works inside](#how-it-works-inside)
 - [What you need](#what-you-need)
@@ -40,6 +41,7 @@ It uses free data: an [Alpaca](https://alpaca.markets) account for prices and ne
   - Wall Street's targets and estimates, with each estimate's period;
   - an option chain with greeks, and a calculator for 15 option strategies, from single calls and puts to spreads, iron condors and covered calls;
   - every big holder.
+- **Crypto view:** a Stocks / Crypto switch at the top of the main page. Bitcoin, Ether and Solana with live prices around the clock, a page for each coin (chart, order book, key numbers, headlines), coins in search and the watchlist, and a Crypto filter in the live news. For watching: no buy/sell signal.
 - **Insider trades:** every Form 4 buy and sale, by stock or filing by filing, with cluster, CEO/CFO and size filters.
 - **Unusual options activity:** a market scan every 20 minutes for contracts trading far beyond their open interest.
 - **Honest signals:** only rules that passed historical testing give a buy/sell signal. EMA, RSI, MACD and VWAP failed testing and were taken off the chart; the 50- and 200-day averages stay as reading tools, with their test results in their tooltips.
@@ -159,6 +161,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Trend-following and sector/country rotation across US and Canadian funds | 2000–2026 | 0 of 4. Smaller drops but less growth. |
 | Day trading: opening-range breakouts, VWAP reclaim, gap rules, leveraged funds with quick profit targets | 1- and 5-minute data, 2016–2026 | Lost money after realistic slippage (109 of 112 leveraged-fund versions). |
 | Options: buying calls and puts on schedules or on signals, selling covered calls and puts | Real option prices 2024–2026; synthetic 2001–2026 | Buying lost more often than it won (QQQ weekly calls: median trade −65%). Selling earned less than the shares. |
+| Crypto: 4 hourly rules trading around the clock, dip-buying (the weak-close bounce, RSI 2) and daily trend rules (50-day average, momentum, breakout) | Bitcoin from 2014, Ether from 2017, Solana from 2020, at 0.1–1.0% a trade | Hourly rules lost in all 12 versions at 0.4% a trade. Dip-buying lost: crypto trends rather than bounces. Daily trend rules cut the deep drops (Bitcoin above its 50-day average: worst drop 61% against 83% for holding) but gave up booms, and passed the every-period test only 2 times in 9. |
 | Copying last year's biggest winners | Every November, 2017–2026 | 12.2% a year against SPY's 14.4%, with a worst year of −51%. |
 | AI price forecasts (Kronos) | 20 TSX stocks, 60 unseen weeks | No skill |
 
@@ -169,7 +172,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Ticker tape | Watchlist stocks and the day's biggest movers with their live price and change | live |
 | Index tiles | SPY, QQQ, IWM and DIA with a mini chart of the window chosen at the top | live prices; charts on load |
 | Watchlist | Live price, change over the window (1D, 7D, 30D, 90D, 1Y), expected move from option prices, the lean score and the latest headline. Add a stock in the box; remove it with ×. | live prices; lists every 8 min |
-| Live news | Every headline within seconds, filtered to Top stocks (S&P 100, Nasdaq-100, TSX 60, your watchlist and the day's movers), US, Canada, Watchlist or All. Each item shows its tickers' moves today. | every 3 s |
+| Live news | Every headline within seconds, filtered to Top stocks (S&P 100, Nasdaq-100, TSX 60, your watchlist and the day's movers), US, Canada, Crypto, Watchlist or All. Each item shows its tickers' moves today. | every 3 s |
 | Top gainers / losers | The biggest movers over the window among liquid stocks ($5+, $50M+ traded a day, funds left out), with their expected move and dollar volume | every 8 min |
 | Headlines | All headlines for the watchlist and the day's movers, filtered by category (deal, analyst, results…) and tone | every 8 min |
 | Earnings calendar | Who reports in the coming days, with the move option prices imply up to the first expiry after the report | daily |
@@ -213,6 +216,33 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 
 ![Big holders card](docs/screenshots/holders.png)
 
+## The crypto view
+
+The **Stocks / Crypto** switch at the top of the main page swaps the stock cards for three coins: Bitcoin (BTC), Ether (ETH) and Solana (SOL). The choice is remembered, and `/?mode=crypto` opens it directly. Coins trade every day, so windows are calendar days.
+
+| Card | What it shows | Refreshes |
+|---|---|---|
+| Coin tiles | Each coin's live price and its change over the window, with a mini chart | live prices; charts every 2 min |
+| Coins | Price, change over 24 hours and over the window, the window's range, the latest headline and a watchlist button | live prices; ranges every 2 min |
+| Crypto headlines | The coins' headlines over the window, filtered by coin and tone | every 2 min |
+| Live news | The stock view's card; its Crypto filter shows crypto stories as they arrive, with each coin's 24-hour change | every 3 s |
+
+**A page for each coin** (`/crypto/BTC`, `/crypto/ETH`, `/crypto/SOL`):
+
+| Card | What it shows |
+|---|---|
+| Header | Live price (every 2 seconds), change over 24 hours and over the window, tabs for the other coins, a watchlist button |
+| Price history | Candlesticks: 5-minute bars for 1 day, 30-minute for 5 days, hourly for a month, daily for 6 months and a year, weekly for 5 years. The last candle moves with the live price. |
+| Order book | The best 12 bids and asks on Alpaca's crypto venue, with sizes, values, the spread and the midpoint, every 3 seconds |
+| Key numbers | 24-hour range; change and range over the window; 52-week range; all-time high and how far below it the price is; 24-hour volume across the market and on Alpaca's venue |
+| Headlines | The coin's headlines over the window, filtered by tone |
+
+Coins can be added to the watchlist from search or the Coins card; they then show in the stock view's watchlist and ticker tape too, without an expected move or lean score (those come from options and stock news).
+
+There is **no buy/sell signal** for coins: hourly trading rules and buying dips lost money after trading costs in this project's tests (see [What else was tested](#what-else-was-tested)).
+
+![Coin page](docs/screenshots/crypto.png)
+
 ## How it gets its data
 
 | What | Source | How |
@@ -226,19 +256,20 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Insider trades | OpenInsider (SEC Form 4) | The screener, for the chosen window. Values that look like data errors (bigger than 30 days of all trading) are flagged ⚠. |
 | Institutional holders | Nasdaq (SEC 13F) | Every holder of the latest quarter, 1,000 per page |
 | Short interest | FINRA | The consolidated short-interest data set, published twice a month |
+| Crypto | Alpaca crypto data, Yahoo Finance | **Live price:** the midpoint of the best bid and ask on Alpaca's crypto venue, which updates every second (the venue trades only now and then, so its last trade can be minutes old). **Order book and charts up to a month:** Alpaca. **Daily history** (6-month to 5-year charts, windows of 30 days and more, 52-week range, all-time high, volume across the market): Yahoo Finance, which covers the whole market. Alpaca's own daily highs and lows can be far off it (Solana's high on 23 Nov 2026 was 14.9% above the market's), so the shorter charts' highs and lows are held to each finished day's market-wide range. **Headlines:** Yahoo Finance, read every few minutes (Alpaca's news has almost no crypto stories). |
 | "Top stocks" news filter | Wikipedia | S&P 100, Nasdaq-100 and TSX 60 member lists, refreshed weekly |
 
 **How headlines are processed:**
 - **Merging:** Benzinga, Yahoo and Nasdaq stories are merged, and repeats are removed by matching the headline text. Broken characters are fixed, and Nasdaq's relative times ("5 hours ago") become approximate times.
 - **Tagging:** each headline gets a category: deal, legal, leadership, analyst, results, rules, other.
 - **Per stock:** a stock page shows only stories tagged with that stock (or naming it, when a source gives no tags); Nasdaq's general-news fallback is turned off, so a thinly covered stock shows its own few stories rather than market news.
-- **Tickers:** only US-listed stocks and funds become links. Market indexes that Yahoo tags (^GSPC, ^IXIC and others) show by name and open the fund that tracks them (SPY, QQQ, DIA, IWM); private companies (.PVT), foreign listings and crypto tags are dropped.
+- **Tickers:** only US-listed stocks and funds become links. Market indexes that Yahoo tags (^GSPC, ^IXIC and others) show by name and open the fund that tracks them (SPY, QQQ, DIA, IWM); private companies (.PVT) and foreign listings are dropped, and so are crypto tags on stock headlines. In the crypto view and the live news, Bitcoin, Ether and Solana tags open their coin pages.
 - **Tone:** each headline gets a positive or negative tone from its wording (`dashboard/signals.py`).
 - **Lean score:** the tone over the window (up to ±2) plus analyst upgrades, downgrades and price-target changes (up to ±2), from −4 to +4. Benzinga tags analyst headlines with the broker's ticker too, so those tickers are removed.
 
 ## How it works inside
 
-- **Server:** a FastAPI app (`dashboard/server.py`) on 127.0.0.1:8765 serves the two pages and a JSON API. Static files are sent with `Cache-Control: no-cache`, so code changes appear on a plain reload.
+- **Server:** a FastAPI app (`dashboard/server.py`) on 127.0.0.1:8765 serves the main page, the stock page and the coin page, and a JSON API. Static files are sent with `Cache-Control: no-cache`, so code changes appear on a plain reload.
 - **Request queue:**
   - Alpaca's free plan allows 200 requests a minute.
   - Every Alpaca request waits in a priority queue: the open page's main numbers and chart first, then its other cards in page order, then background work.
@@ -253,7 +284,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
   - it prepares three watchlist stock pages a minute and refreshes the insider lists;
   - it scans for unusual options every 20 minutes while the market is open;
   - it pauses when nobody has used the page for 20 minutes, and the server stops after 6 hours without use.
-- **Live prices in the browser:** prices update every 2 seconds from 4 am to 8 pm ET, every 20 seconds overnight (those prices run ~15 minutes late) and when the market is closed and every 30 seconds in a background tab. Polling stops after 2 hours hidden.
+- **Live prices in the browser:** prices update every 2 seconds from 4 am to 8 pm ET, every 20 seconds overnight (those prices run ~15 minutes late) and when the market is closed and every 30 seconds in a background tab. Polling stops after 2 hours hidden. Coin prices update every 2 seconds around the clock while the crypto view or a coin page is open.
 - **Front end:** plain JavaScript and CSS, no build step. Charts use TradingView Lightweight Charts 4.2.0 (included); other charts are hand-drawn SVG. The fonts are IBM Plex Sans and Plex Mono. The colours are neutral greys with TradingView's up/down colours, checked for colour-blind readers and contrast.
 
 ### API
@@ -280,6 +311,11 @@ Every card has its own endpoint, so cards load independently:
 | `GET /api/insiders/{sym}`, `/api/holders/{sym}`, `/api/fundamentals/{sym}` | Insider filings; big holders; valuation and short interest |
 | `GET /api/signal/{sym}`, `/api/signals` | Tested buy/sell rules |
 | `GET /api/profile/{sym}` | The company summary |
+| `GET /api/crypto/overview?days=N` | The crypto view: each coin's price, changes, range and mini chart, and the coins' headlines |
+| `GET /api/crypto/coin/{coin}?days=N` | A coin's main numbers (`coin`: BTC, ETH or SOL) |
+| `GET /api/crypto/bars/{coin}?range=` | Chart bars (1D, 5D, 1M, 6M, 1Y, 5Y) and where they come from |
+| `GET /api/crypto/book/{coin}` | The order book: best 15 bids and asks, the spread and the midpoint |
+| `GET /api/crypto/news/{coin}?days=N` | The coin's headlines |
 | `GET /api/health`, `/api/debug/alpaca` | Health check; the Alpaca request log |
 
 ## What you need
@@ -358,12 +394,14 @@ dashboard/
   live.py            live news: Alpaca's news stream, Cision RSS, the "top stocks" list
   prices.py          live prices: IEX WebSocket (30 symbols) and snapshots
   morenews.py        Yahoo Finance and Nasdaq news, merged without repeats
+  crypto.py          crypto: Alpaca's prices, bars and order book; Yahoo's daily history
   company.py         company summaries, Wall Street analysts, estimate periods, company forecasts
   optionsdata.py     Black-Scholes, implied volatility, IV history, the unusual-options scan
   signals.py         headline tags, tone and the lean score
   static/
     index.html, app.js           the main page
     stock.html, stock.js         the stock page
+    crypto.html, crypto.js       the coin page
     common.js, app.css           shared code (live prices, hover explanations, theme) and styles
     lightweight-charts.js        TradingView Lightweight Charts 4.2.0
 scripts/
@@ -394,7 +432,8 @@ Without these files, the cards still work but leave out those comparisons.
 - **Real-time prices** come from IEX, a single exchange. The full market tape and the overnight session are about 15 minutes behind on Alpaca's free plan, so outside regular hours the price shown can be that late. Before 9:30 am and after 4 pm ET, IEX's bid and ask can be stale or far apart.
 - **Option prices** come from Alpaca's free indicative feed: close to, but not exactly, the exchanges' quotes.
 - **Unofficial sources:** Yahoo Finance, Nasdaq and OpenInsider are public web endpoints, not official APIs. They can change or slow down without notice; the cards say so when a source doesn't answer.
-- **Coverage:** US-listed stocks and funds (Alpaca's list), plus Canadian press releases.
+- **Crypto** prices come from Alpaca's own crypto venue, a small share of all crypto trading: its prices follow the market, but its order book and volume are its own. The daily history comes from Yahoo Finance; when Yahoo doesn't answer, the longer charts fall back on Alpaca's daily bars from 2021, whose highs and lows can be far off, and the coin page says so.
+- **Coverage:** US-listed stocks and funds (Alpaca's list), three coins (Bitcoin, Ether and Solana), plus Canadian press releases.
 - **Platform:** built and tested on Windows 11 with Python 3.12. The server runs anywhere Python does; the `--stop` command is Windows-only.
 - **Backtests:** the results above come from historical data with simple cost assumptions. Real fills, taxes and currency conversion change them.
 

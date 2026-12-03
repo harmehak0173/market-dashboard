@@ -3,12 +3,35 @@ const S = {d: null, moves: {}, tag: 'All', tone: 'all', q: ''};
 const TAGS = ['All', 'Deal', 'Probe / legal', 'Leadership', 'Analyst', 'Results / guidance', 'Rules / approvals', 'Other'];
 const $ = id => document.getElementById(id);
 
+// Stocks or crypto (2026-12-03): one page, two views. The choice is kept in this browser and in the address (?mode=crypto).
+const MODES = [['stocks', 'Stocks'], ['crypto', 'Crypto']];
+S.mode = (new URLSearchParams(location.search).get('mode') || localStorageGet('mode')) === 'crypto' ? 'crypto' : 'stocks';
+localStorageSet('mode', S.mode);                            // the dashboard opens on the view shown last
+const isCrypto = () => S.mode === 'crypto';
+function drawMode() {
+  $('mode').innerHTML = MODES.map(([k, l]) => `<button data-k="${k}" role="tab" aria-selected="${k === S.mode}" class="${k === S.mode ? 'on' : ''}">${l}</button>`).join('');
+  document.body.classList.toggle('mode-crypto', isCrypto());
+  LQ.fast = isCrypto();                                     // coins trade around the clock
+}
+drawMode();
+$('mode').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.k === S.mode) return;
+  S.mode = b.dataset.k; localStorageSet('mode', S.mode);
+  const u = new URL(location.href);
+  if (isCrypto()) u.searchParams.set('mode', 'crypto'); else u.searchParams.delete('mode');
+  history.replaceState(null, '', u);
+  drawMode();
+  liveScopeFor(S.mode);
+  load();
+  if (!isCrypto() && !S.uoa) loadUnusual();
+};
+
 timeframe($('tf'), () => load());
 $('theme').onclick = toggleTheme;
 $('refresh').onclick = () => load(true);
 searchBox($('q'), $('qs'), sym => location.href = stockHref(sym));
 searchBox($('add'), $('adds'), async sym => {
-  try { await api('/api/watchlist/' + encodeURIComponent(sym), {method: 'POST'}); toast(sym + ' added to your watchlist'); load(); }
+  try { await api('/api/watchlist/' + encodeURIComponent(sym), {method: 'POST'}); toast(symLabel(sym) + ' added to your watchlist'); load(); }
   catch (e) { toast(e.message, 4000); }
 });
 $('fq').addEventListener('input', e => { S.q = e.target.value.toLowerCase(); drawFeed(); });
@@ -23,6 +46,7 @@ $('toneF').onclick = e => { const b = e.target.closest('button'); if (!b) return
 
 let loadSeq = 0, staleT = null;
 async function load(force) {
+  if (isCrypto()) return loadCrypto(force);
   const seq = ++loadSeq, days = getDays();
   clearTimeout(staleT);
   // First paint from the copy this browser saved last time (2026-12-01), then the server's answer replaces it.
@@ -53,6 +77,7 @@ async function load(force) {
 
 const refOf = m => (m && m.price != null && m.chg != null ? m.price / (1 + m.chg) : '');
 function statusLine() {
+  if (isCrypto()) return cryptoStatus();
   const d = S.d; if (!d) return;
   const t = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'}).format(new Date(d.updated));
   const ses = LQ.session || (d.open ? 'open' : 'closed');
@@ -89,12 +114,13 @@ function drawWatch() {
     <td data-about="${esc(m.sym)}"><div class="sym">${symLink(m.sym)}</div><div class="nm">${esc(m.name)}</div></td>
     <td class="r num" data-v="${m.price ?? ''}" data-lp="${esc(m.sym)}">${money(m.price)}</td>
     <td class="r" data-v="${m.chg ?? ''}" data-lw="${esc(m.sym)}" data-ref="${refOf(m)}">${chg(m.chg)}</td>
-    <td class="r" data-em="${esc(m.sym)}"><div class="skel" style="width:70px;margin:0 0 0 auto"></div></td>
-    <td class="r" data-v="${m.score ?? ''}">${m.fund ? '<span class="faint" title="Funds are not scored">fund</span>' : scoreBadge(m.score, m.why)}</td>
+    ${m.crypto ? '<td class="r"><span class="faint" title="Coins have no listed options here">—</span></td>'
+      : `<td class="r" data-em="${esc(m.sym)}"><div class="skel" style="width:70px;margin:0 0 0 auto"></div></td>`}
+    <td class="r" data-v="${m.score ?? ''}">${m.crypto ? '<span class="faint" title="Coins are not scored">coin</span>' : m.fund ? '<span class="faint" title="Funds are not scored">fund</span>' : scoreBadge(m.score, m.why)}</td>
     <td>${m.latest ? `<a class="head" href="${esc(m.latest.url)}" target="_blank" rel="noopener" title="${esc(m.latest.headline)}">${esc(m.latest.headline)}</a><div class="rng">${when(m.latest.time)}</div>` : '<span class="faint">No headlines in this window</span>'}</td>
     <td class="r"><button class="x" title="Remove from watchlist" data-rm="${esc(m.sym)}">×</button></td></tr>`).join('');
   $('watchB').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
-    await api('/api/watchlist/' + encodeURIComponent(b.dataset.rm), {method: 'DELETE'}); toast(b.dataset.rm + ' removed'); load();
+    await api('/api/watchlist/' + encodeURIComponent(b.dataset.rm), {method: 'DELETE'}); toast(symLabel(b.dataset.rm) + ' removed'); load();
   });
 }
 
@@ -142,7 +168,7 @@ function drawEarn() {
 }
 
 async function fillMoves(d, seq) {
-  const syms = [...new Set([...d.watch, ...d.up, ...d.down, ...d.gainers, ...d.losers].map(m => m.sym))];
+  const syms = [...new Set([...d.watch, ...d.up, ...d.down, ...d.gainers, ...d.losers].filter(m => !m.crypto).map(m => m.sym))];
   for (let i = 0; i < syms.length; i += 20) {
     let res = {};
     try { res = await api(`/api/moves?days=${d.days}&symbols=${syms.slice(i, i + 20).join(',')}`); } catch (e) {}
@@ -173,8 +199,6 @@ async function fillEarnings(d, seq) {
     }
   }
 }
-
-load();
 
 // ---------------------------------------------------------------- insider buying
 // Every insider's buys and sales (widened 2026-12-01): by stock, or filing by filing, newest first.
@@ -261,7 +285,7 @@ function drawTape(d) {
     if (!m || !m.sym || seen.has(m.sym) || m.price == null) continue;
     seen.add(m.sym); items.push(m);
   }
-  const html = items.map(m => `<a href="${stockHref(m.sym)}"><b>${esc(m.sym)}</b><span class="num" data-lp="${esc(m.sym)}">${money(m.price)}</span><span data-lc="${esc(m.sym)}" data-nd="2">${chg(m.chg1d ?? m.chg, 2)}</span></a>`).join('');
+  const html = items.map(m => `<a href="${stockHref(m.sym)}"><b>${esc(symLabel(m.sym))}</b><span class="num" data-lp="${esc(m.sym)}">${money(m.price)}</span><span data-lc="${esc(m.sym)}" data-nd="2">${chg(m.chg1d ?? m.chg24h ?? m.chg, 2)}</span></a>`).join('');
   $('tape').innerHTML = html + html;                        // twice, so the scroll loops without a gap
 }
 
@@ -299,19 +323,28 @@ function spark(svg, v) {
 // US: Benzinga headlines pushed by Alpaca's news stream; Canada: Cision's newswire. The server keeps them; this asks
 // every 3 seconds for anything new in the chosen filter (every 30 s in a background tab, and not at all after a
 // background tab has been hidden for 2 hours, so a forgotten tab doesn't keep the server running).
-const LIVE_F = [['top', 'Top stocks'], ['us', 'US'], ['ca', 'Canada'], ['watch', 'Watchlist'], ['all', 'All news']];
+const LIVE_F = [['top', 'Top stocks'], ['us', 'US'], ['ca', 'Canada'], ['crypto', 'Crypto'], ['watch', 'Watchlist'], ['all', 'All news']];
 const LIVE_EMPTY = {top: 'No headlines for the top stocks yet.', us: 'No US headlines for the top stocks yet.',
-  ca: 'No Canadian headlines yet.', watch: 'No headlines for your watchlist yet.', all: 'No headlines yet.'};
-S.live = {scope: LIVE_F.some(f => f[0] === localStorageGet('liveScope')) ? localStorageGet('liveScope') : 'top',
-  items: [], last: 0, cv: -1, chg: {}, busy: false, hiddenAt: null, tick: 0};
-$('liveF').innerHTML = LIVE_F.map(([k, l]) => `<button class="fchip ${k === S.live.scope ? 'on' : ''}" data-k="${k}">${l}</button>`).join('');
-$('liveF').onclick = e => {
-  const b = e.target.closest('button'); if (!b || b.dataset.k === S.live.scope) return;
-  S.live.scope = b.dataset.k; localStorageSet('liveScope', S.live.scope);
-  $('liveF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  ca: 'No Canadian headlines yet.', crypto: 'No crypto headlines yet.', watch: 'No headlines for your watchlist yet.', all: 'No headlines yet.'};
+// Each view keeps its own filter (2026-12-03): the stock view starts on Top stocks, the crypto view on Crypto.
+const liveKey = m => m === 'crypto' ? 'liveScopeC' : 'liveScope';
+const liveSaved = m => { const v = localStorageGet(liveKey(m)); return LIVE_F.some(f => f[0] === v) ? v : m === 'crypto' ? 'crypto' : 'top'; };
+S.live = {scope: liveSaved(S.mode), items: [], last: 0, cv: -1, chg: {}, busy: false, hiddenAt: null, tick: 0};
+function liveButtons() {
+  $('liveF').innerHTML = LIVE_F.map(([k, l]) => `<button class="fchip ${k === S.live.scope ? 'on' : ''}" data-k="${k}">${l}</button>`).join('');
+}
+liveButtons();
+function setLiveScope(k) {
+  S.live.scope = k; liveButtons();
   Object.assign(S.live, {items: [], last: 0, cv: -1});
   $('live').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   livePoll();
+}
+function liveScopeFor(mode) { if (liveSaved(mode) !== S.live.scope) setLiveScope(liveSaved(mode)); }
+$('liveF').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.k === S.live.scope) return;
+  localStorageSet(liveKey(S.mode), b.dataset.k);
+  setLiveScope(b.dataset.k);
 };
 
 const etClock = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit'});
@@ -364,8 +397,9 @@ function liveStatus(st) {
   const u = st.universe || {};
   $('liveFoot').innerHTML = `<b>US</b> Benzinga, pushed by Alpaca's stream (${ok ? 'connected' : esc(us.state || '…')})
     · <b>Canada</b> Cision newswire, ${age == null ? 'checking…' : 'checked ' + (age < 90 ? age + ' s' : Math.round(age / 60) + ' min') + ' ago'}${ca.state === 'error' ? ' <span class="err">(not reachable)</span>' : ''}
+    · <b>Crypto</b> Yahoo Finance, read every few minutes
     · <b>Top stocks</b> S&amp;P 100 + Nasdaq-100 (${u.us || '—'}), TSX 60 (${u.tsx || '—'}), your watchlist and today's biggest movers.
-    Ticker change: US real-time (IEX), Canada from Yahoo.`;
+    Ticker change: US real-time (IEX), Canada from Yahoo, coins over 24 hours (Alpaca crypto).`;
 }
 
 async function livePoll() {
@@ -450,5 +484,109 @@ function drawUnusual() {
     + 'contract list (open interest as of the last report).';
   const tb = $('uoaT'); if (!tb._s) { sortable(tb); tb._s = 1; }
 }
-loadUnusual();
-setInterval(() => { if (!document.hidden) loadUnusual(); }, 5 * 60e3);
+if (!isCrypto()) loadUnusual();
+setInterval(() => { if (!document.hidden && !isCrypto()) loadUnusual(); }, 5 * 60e3);
+
+// ---------------------------------------------------------------- crypto view (2026-12-03)
+// Bitcoin, Ether and Solana: live prices from Alpaca's crypto data (real time, around the clock), each coin's change over
+// 24 hours and over the window (windows of 30 days and more from Yahoo Finance's daily history), and the coins' headlines
+// from Yahoo Finance. For watching: no buy/sell signal.
+S.cf = {coin: 'all', tone: 'all', q: ''};
+const COIN_F = [['all', 'All coins'], ...Object.entries(COINS).map(([k, c]) => [k, c[1]])];
+function coinFilters() {
+  const it = (S.c && S.c.feed) || [], n = k => it.filter(x => (x.symbols || []).includes(k)).length;
+  $('coinF').innerHTML = COIN_F.map(([k, l]) => `<button class="fchip ${k === S.cf.coin ? 'on' : ''}" data-k="${k}">${esc(l)}${k === 'all' ? '' : ` <span class="faint">${n(k)}</span>`}</button>`).join('');
+  $('ctoneF').innerHTML = [['all', 'Any tone'], ['p', '● Positive'], ['n', '● Negative']].map(([k, l]) =>
+    `<button class="fchip ${k === S.cf.tone ? 'on' : ''}" data-k="${k}"><span class="${k === 'p' ? 'up' : k === 'n' ? 'down' : ''}">${l}</span></button>`).join('');
+}
+$('coinF').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cf.coin = b.dataset.k; drawCoinFeed(); };
+$('ctoneF').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cf.tone = b.dataset.k; drawCoinFeed(); };
+$('cfq').addEventListener('input', e => { S.cf.q = e.target.value.toLowerCase(); drawCoinFeed(); });
+
+async function loadCrypto(force) {
+  const seq = ++loadSeq, days = getDays();
+  clearTimeout(staleT);
+  const saved = !force && (!S.c || S.c.days !== days) ? lsJSON('cov:' + days) : null;
+  if (saved && saved.days === days) { S.c = saved; drawCrypto(); }
+  else if (!S.c || S.c.days !== days) {
+    document.body.classList.add('busy');
+    $('busy').textContent = `Loading ${TF_WORDS[days]}…`;
+  }
+  if (!S.c) $('status').textContent = 'Loading crypto prices…';
+  try {
+    const d = await api('/api/crypto/overview?days=' + days);
+    if (seq !== loadSeq) return;
+    S.c = d; drawCrypto();
+    lsSaveJSON('cov:' + days, d);
+  } catch (e) {
+    if (seq === loadSeq) $('status').innerHTML = `<span class="err">Couldn't load crypto: ${esc(e.message)}</span>`;
+  } finally {
+    if (seq === loadSeq) document.body.classList.remove('busy');
+  }
+}
+setInterval(() => { if (isCrypto() && !document.hidden) loadCrypto(); }, 2 * 60e3);   // ranges, mini charts, headlines
+
+function cryptoStatus() {
+  const d = S.c; if (!d) return;
+  $('dot').className = 'dot open';                          // coins trade around the clock
+  if (document.body.classList.contains('busy')) return;
+  const last = Object.keys(COINS).map(k => LQ.data[k] && LQ.data[k].t).filter(Boolean).sort().pop();
+  $('status').textContent = 'Crypto trades around the clock · '
+    + (lqLive() && last ? `${SRC_WORD.crypto.replace('price', 'prices')} · ${hmNY(last)} ET` : `prices as of ${hmNY(d.updated)} ET`);
+}
+
+const posIn = (p, lo, hi) => hi > lo && p != null ? Math.max(0, Math.min(100, (p - lo) / (hi - lo) * 100)) : 50;
+function drawCrypto() {
+  const d = S.c, w = TF_WORDS[d.days];
+  cryptoStatus();
+  $('cidx').innerHTML = d.coins.map(c => `<a class="tile" href="${stockHref(c.sym)}"><div class="t"><span>${esc(c.short)} · ${esc(c.name)}</span><span>${w}</span></div>
+    <div class="v num" data-lp="${esc(c.sym)}">${money(c.price)}</div><div class="tc" data-lw="${esc(c.sym)}" data-ref="${refOf(c)}" data-nd="2">${chg(c.chg, 2)}</div>
+    <svg class="spark" data-spark="c${esc(c.sym)}"></svg></a>`).join('');
+  $('cidx').querySelectorAll('svg[data-spark]').forEach((el, i) => spark(el, d.coins[i].spark));
+  $('coinSub').textContent = `Change and range over ${w} (calendar days: coins trade every day)`;
+  $('coinWin').textContent = 'Over ' + w;
+  $('coinB').innerHTML = d.coins.map(c => `<tr>
+    <td><div class="sym"><a href="${stockHref(c.sym)}">${esc(c.short)}</a></div><div class="nm">${esc(c.name)}</div></td>
+    <td class="r num" data-v="${c.price ?? ''}" data-lp="${esc(c.sym)}">${money(c.price)}</td>
+    <td class="r" data-v="${c.chg24h ?? ''}" data-lc="${esc(c.sym)}" data-nd="2">${chg(c.chg24h, 2)}</td>
+    <td class="r" data-v="${c.chg ?? ''}" data-lw="${esc(c.sym)}" data-ref="${refOf(c)}">${chg(c.chg)}</td>
+    <td class="r num" data-v="${c.hi && c.lo ? (c.hi / c.lo - 1) : ''}"><div class="rng">${money(c.lo)} – ${money(c.hi)}</div>
+      <div class="rangebar coin-rb" title="Where the price sits in the range"><i style="left:${posIn(c.price, c.lo, c.hi).toFixed(1)}%"></i></div></td>
+    <td>${c.latest ? `<a class="head" href="${esc(c.latest.url)}" target="_blank" rel="noopener" title="${esc(c.latest.headline)}">${esc(c.latest.headline)}</a><div class="rng">${when(c.latest.time)}</div>` : '<span class="faint">No headlines in this window</span>'}</td>
+    <td class="r"><button class="btn sm${c.watched ? ' on' : ''}" data-cw="${esc(c.sym)}" data-on="${c.watched ? 1 : ''}" title="${c.watched ? 'Remove from' : 'Add to'} your watchlist">${c.watched ? '★ Watching' : '☆ Watch'}</button></td></tr>`).join('');
+  $('coinB').querySelectorAll('[data-cw]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.cw, on = b.dataset.on === '1';
+    try {
+      await api('/api/watchlist/' + encodeURIComponent(k), {method: on ? 'DELETE' : 'POST'});
+      toast(`${symLabel(k)} ${on ? 'removed from' : 'added to'} your watchlist`);
+      const c = S.c.coins.find(x => x.sym === k); if (c) c.watched = !on;
+      drawCrypto();
+    } catch (e) { toast(e.message, 4000); }
+  });
+  $('coinNote').innerHTML = "Prices from Alpaca's crypto data: real time, around the clock, from Alpaca's own trading venue, whose prices "
+    + "follow the wider market (each price is the midpoint of the best bid and ask). Changes and ranges over 30 days or more come from Yahoo Finance's daily history, which covers the whole market. "
+    + 'Click a coin for its chart, order book and headlines. For watching: there is no buy/sell signal for coins '
+    + '(hourly trading rules and buying dips lost money in this dashboard\'s tests, Nov 2026). Watched coins also show in the stock view\'s watchlist.';
+  const t = $('coinT'); if (!t._s) { sortable(t); t._s = 1; }
+  drawCoinFeed();
+  lqSet(d.coins.map(c => c.sym), []);
+  lqApply();
+  lqPoll();
+}
+
+function drawCoinFeed() {
+  const d = S.c; if (!d) return;
+  coinFilters();
+  $('cfeedSub').textContent = `${d.feed.length} headlines over ${TF_WORDS[d.days]} · Yahoo Finance`
+    + (d.oldest && d.days > 1 ? ` (its latest stories only: back to ${when(d.oldest)})` : '');
+  const items = d.feed.filter(n => (S.cf.coin === 'all' || (n.symbols || []).includes(S.cf.coin))
+    && (S.cf.tone === 'all' || (S.cf.tone === 'p' ? n.tone > 0 : n.tone < 0))
+    && (!S.cf.q || n.headline.toLowerCase().includes(S.cf.q)));
+  $('cfeed').innerHTML = items.map(n => `<div class="feed-item">
+    <div class="time">${when(n.time)}<div class="src">${esc(n.source || n.via)}</div></div>
+    <div><div class="h"><a href="${esc(n.url)}" target="_blank" rel="noopener">${n.video ? '▶ ' : ''}${esc(n.headline)}</a></div>
+      <div class="meta">${n.tag && n.tag !== 'Other' ? `<span class="tag">${esc(n.tag)}</span>` : ''}${(n.symbols || []).slice(0, 5).map(symChip).join('')}</div></div></div>`).join('')
+    || '<div class="empty">No headlines match these filters.</div>';
+}
+
+load();                                                     // last: both views' code is defined by now

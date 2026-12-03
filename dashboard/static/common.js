@@ -75,8 +75,12 @@ const INDEX_INFO = {'^GSPC': ['S&P 500', 'SPY'], '^SPX': ['S&P 500', 'SPY'],
   '^IXIC': ['Nasdaq Composite', 'QQQ', "the most-traded Nasdaq fund. It tracks the Nasdaq-100, the Composite's 100 largest non-financial companies"],
   '^NDX': ['Nasdaq-100', 'QQQ'], '^DJI': ['Dow Jones Industrial Average', 'DIA'], '^RUT': ['Russell 2000', 'IWM'],
   '^VIX': ['VIX volatility index'], '^TNX': ['10-year Treasury yield'], '^GSPTSE': ['S&P/TSX Composite']};
-const symLabel = s => INDEX_INFO[s] ? INDEX_INFO[s][0] : s;
+// Coins (2026-12-03): keyed BTCUSD, ETHUSD and SOLUSD, the way news feeds tag them ("BTC" alone is a US-listed fund),
+// shown as BTC, ETH and SOL, each with its own page.
+const COINS = {BTCUSD: ['BTC', 'Bitcoin'], ETHUSD: ['ETH', 'Ether'], SOLUSD: ['SOL', 'Solana']};
+const symLabel = s => COINS[s] ? COINS[s][0] : INDEX_INFO[s] ? INDEX_INFO[s][0] : s;
 const stockHref = sym => {
+  if (COINS[sym]) return `/crypto/${COINS[sym][0]}?days=${getDays()}`;
   const to = (INDEX_INFO[sym] && INDEX_INFO[sym][1]) || sym;
   return `/stock/${encodeURIComponent(to)}?days=${getDays()}` + (to !== sym ? '&from=' + encodeURIComponent(sym) : '');
 };
@@ -99,7 +103,7 @@ function toast(msg, ms = 2600) {
 function searchBox(input, box, onPick) {
   let items = [], act = -1, timer;
   const draw = () => {
-    box.innerHTML = items.map((it, i) => `<div data-i="${i}" class="${i === act ? 'act' : ''}"><b>${esc(it.sym)}</b><span>${esc(it.name)}</span></div>`).join('');
+    box.innerHTML = items.map((it, i) => `<div data-i="${i}" class="${i === act ? 'act' : ''}"><b>${esc(it.label || it.sym)}</b><span>${esc(it.name)}</span></div>`).join('');
     box.classList.toggle('show', items.length > 0);
   };
   input.addEventListener('input', () => {
@@ -154,7 +158,8 @@ function sortable(table) {
 function kmb(x) {
   if (x == null || isNaN(x)) return '—';
   const a = Math.abs(x);
-  return '$' + (a >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (x / 1e3).toFixed(0) + 'K' : Math.round(x));
+  // thresholds sit just under each unit, so $999,910 reads $1.0M rather than $1000K
+  return '$' + (a >= 999.5e6 ? (x / 1e9).toFixed(2) + 'B' : a >= 999.5e3 ? (x / 1e6).toFixed(1) + 'M' : a >= 999.5 ? (x / 1e3).toFixed(0) + 'K' : Math.round(x));
 }
 
 // ---------------------------------------------------------------- buy/sell signals (the two rules that passed testing)
@@ -278,7 +283,7 @@ function rememberAbout(rows) {
 // Polls every 2 s while stocks trade (incl. pre-market and after hours) and the tab is visible; every 20 s when the
 // market is closed, every 30 s in a background tab, and not at all after 2 hours hidden.
 const LQ = {main: new Set(), more: new Set(), focus: '', data: {}, session: null, stream: null, busy: false, last: 0,
-  listeners: [], hiddenAt: null};
+  listeners: [], hiddenAt: null, fast: false};          // fast: every 2 s whatever the stock market does (coin pages, crypto view)
 function lqSet(main, more, focus) {
   LQ.main = new Set((main || []).filter(Boolean)); LQ.more = new Set((more || []).filter(Boolean));
   if (focus !== undefined) LQ.focus = focus || '';
@@ -321,7 +326,8 @@ const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours
 // Where a price came from (2026-12-01): IEX in real time, or a newer trade ~15 minutes late from every US exchange
 // ("sip") or the overnight session, 8 pm - 4 am ET ("overnight"). The server picks the newest of the three.
 const SRC_WORD = {stream: 'live price (IEX, real time)', snapshot: 'live price (IEX, real time)',
-  sip: 'price from all exchanges, ~15 min delayed', overnight: 'overnight price, ~15 min delayed'};
+  sip: 'price from all exchanges, ~15 min delayed', overnight: 'overnight price, ~15 min delayed',
+  crypto: 'live price (Alpaca crypto, real time)'};
 function pxWords(session) {                                // the main page's one-line summary of its prices
   const s = new Set(Object.values(LQ.data).map(q => q.src));
   if (s.has('overnight')) return 'overnight prices, ~15 min delayed';
@@ -338,7 +344,7 @@ document.addEventListener('visibilitychange', () => {
   setInterval(() => {
     n++;
     if (document.hidden && Date.now() - (LQ.hiddenAt || Date.now()) > 2 * 3600e3) return;
-    const trading = LQ.session === null || ['open', 'pre', 'post'].includes(LQ.session);   // overnight prices run ~15 min late
+    const trading = LQ.fast || LQ.session === null || ['open', 'pre', 'post'].includes(LQ.session);   // overnight prices run ~15 min late
     const every = document.hidden ? 15 : trading ? 1 : 10;      // in 2-second ticks
     if (n % every === 0) lqPoll();
   }, 2000);

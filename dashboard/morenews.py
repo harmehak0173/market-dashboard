@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from .crypto import yahoo_tag
+
 NASDAQ_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
              "Accept": "application/json, text/plain, */*", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
 AGO = re.compile(r"(\d+)\s+(minute|hour|day|week)s?\s+ago", re.I)
@@ -42,7 +44,7 @@ def yahoo_news(ysym: str, count: int = 100) -> list[dict]:
         out.append({"id": "y:" + str(c.get("id") or it.get("id")), "headline": title, "url": url,
                     "created_at": _iso(datetime.fromisoformat(t.replace("Z", "+00:00"))),
                     "source": (c.get("provider") or {}).get("displayName") or "Yahoo Finance",
-                    "symbols": [s.replace("-", ".") for s in ticks], "summary": tidy(c.get("summary") or "")[:300],
+                    "symbols": [yahoo_tag(s) for s in ticks], "summary": tidy(c.get("summary") or "")[:300],
                     "video": c.get("contentType") == "VIDEO", "via": "Yahoo"})
     return out
 

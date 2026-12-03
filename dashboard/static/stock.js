@@ -5,9 +5,9 @@ const RANGES = [['1D', 'Today'], ['5D', '5 days'], ['1M', '1 month'], ['6M', '6 
 const TAGS = ['All', 'Deal', 'Probe / legal', 'Leadership', 'Analyst', 'Results / guidance', 'Rules / approvals', 'Other'];
 const S = {info: null, tag: 'All', range: localStorageGet('range') || '1Y', daily: null};
 document.title = SYM + ' · Stock Analysis Dashboard';
-$('home').href = '/?days=' + getDays();
+$('home').href = '/?mode=stocks&days=' + getDays();
 
-timeframe($('tf'), () => { $('home').href = '/?days=' + getDays(); loadInfo().then(() => drawInsider()); loadNews(); });
+timeframe($('tf'), () => { $('home').href = '/?mode=stocks&days=' + getDays(); loadInfo().then(() => drawInsider()); loadNews(); });
 $('theme').onclick = toggleTheme;
 searchBox($('q'), $('qs'), sym => location.href = stockHref(sym));
 $('rng').innerHTML = RANGES.map(([r, t]) => `<button data-r="${r}" title="${t}" class="${r === S.range ? 'on' : ''}">${r}</button>`).join('');
@@ -1063,7 +1063,7 @@ function drawWl() {
   const rows = S.wlRows || [];
   $('wlSub').textContent = rows.length ? `${rows.length} stocks · live prices` : '';
   $('wl').innerHTML = rows.length ? `<div class="wl-list">${rows.map(r => `<a class="wl-r${r.sym === SYM ? ' cur' : ''}" href="${stockHref(r.sym)}">
-      <span class="wl-s"><b>${esc(r.sym)}</b><span class="nm">${esc(shortName(r.name))}</span></span>
+      <span class="wl-s"><b>${esc(symLabel(r.sym))}</b><span class="nm">${esc(shortName(r.name))}</span></span>
       <span class="wl-p"><span class="num" data-lp="${esc(r.sym)}">—</span><span data-lc="${esc(r.sym)}" data-nd="2"></span></span></a>`).join('')}</div>`
     : '<div class="empty">Your watchlist is empty: use ☆ Add to watchlist at the top of a stock page.</div>';
   lqApply($('wl'));

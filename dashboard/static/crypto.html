@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto · Stock Analysis Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="/?mode=crypto" id="home"><div class="mark">S</div>Stock Analysis Dashboard</a>
+  <span class="status"><span class="dot open" id="dot"></span><span id="status">Loading…</span></span>
+  <div class="spacer"></div>
+  <div class="seg" id="tf"></div>
+  <div class="search"><span class="ico">⌕</span><input id="q" placeholder="Search a stock, company or coin…" autocomplete="off"><div class="sugg" id="qs"></div></div>
+  <button class="icon-btn" id="theme" title="Light / dark">◐</button>
+</div></div>
+
+<div class="busy-pill" id="busy" role="status" aria-live="polite"></div>
+<div class="wrap">
+  <section class="card"><div class="card-b pad">
+    <div class="hero">
+      <div><div class="sym" id="sym">—</div><div class="muted" id="name"></div></div>
+      <div><div class="px num" id="px">—</div><div id="pxchg"></div></div>
+      <div class="spacer"></div>
+      <div class="seg" id="coins" title="Other coins"></div>
+      <button class="btn" id="watch">☆ Add to watchlist</button>
+    </div>
+    <div class="note idx-note" id="idxNote" hidden></div>
+  </div></section>
+
+  <div class="grid-main stock-top">
+    <section class="card" id="chartCard">
+      <div class="card-h"><h2>Price history</h2><span class="sub" id="chartSub"></span><div class="spacer"></div><div class="seg" id="rng"></div></div>
+      <div class="card-b pad" style="padding-top:10px"><div id="chart"></div>
+        <div class="note" style="margin-top:6px" id="legend"></div></div>
+    </section>
+    <section class="card wl-card" id="bookCard">
+      <div class="card-h"><h2>Order book</h2><span class="sub" id="bookSub"></span></div>
+      <div class="card-b" id="book"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    </section>
+  </div>
+
+  <div class="kpis fill" id="kpis"></div>
+
+  <section class="card">
+    <div class="card-h"><h2>Headlines</h2><span class="sub" id="newsSub"></span></div>
+    <div class="filters" id="toneF"></div>
+    <div class="scroll" id="news"><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>About this data</h2></div>
+    <div class="card-b pad note" id="dataNote"></div>
+  </section>
+</div>
+
+<script src="/static/lightweight-charts.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/crypto.js"></script>
+</body>
+</html>

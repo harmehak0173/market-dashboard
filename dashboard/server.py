@@ -65,6 +65,8 @@ from .company import company_forecasts, make_profile, target_record, yahoo_analy
 from .live import LiveNews, yahoo_symbol  # noqa: E402
 from .morenews import merge as merge_news, nasdaq_news, yahoo_news  # noqa: E402
 from .prices import LivePrices  # noqa: E402
+from . import crypto  # noqa: E402
+from .crypto import BY_SHORT, COINS  # noqa: E402
 from .optionsdata import implied_vol, iv_history, iv_verdict, monthly_strikes, scan_unusual  # noqa: E402
 
 NY = ZoneInfo("America/New_York")
@@ -345,6 +347,12 @@ def clock() -> dict:
 def sessions_until(d: date) -> int:
     today = datetime.now(NY).date()
     return max(1, sum(1 for s, _ in calendar() if today < s <= d))
+
+
+def load_watch_stocks() -> list[str]:
+    """The watchlist without its coins (2026-12-03): what the stock-only work (lists, earnings, options, company
+    summaries) reads."""
+    return [s for s in load_watch() if s not in COINS]
 
 
 def load_watch() -> list[str]:
@@ -684,7 +692,7 @@ def earnings_dates() -> dict:
 
     def load():
         out = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-        missing = sorted(s for s in (set(POPULAR) | set(load_watch())) - set(out) - set(out.get("_none", []))
+        missing = sorted(s for s in (set(POPULAR) | set(load_watch_stocks())) - set(out) - set(out.get("_none", []))
                          if not is_fund(s))
         if missing:
             none = list(out.get("_none", []))
@@ -831,7 +839,7 @@ def forget_overviews() -> None:
 
 def build_overview(days: int) -> dict:
     w = window(days)
-    watch = load_watch()
+    watch = load_watch_stocks()
     act = cache.get("actives", 600, lambda: sorted({x["symbol"] for by in ("volume", "trades") for x in
                     ((api.get(f"{DATA}/v1beta1/screener/stocks/most-actives", {"by": by, "top": 100}) or {}).get("most_actives", []))}))
     universe = sorted(set(act) | set(POPULAR) | set(watch) | set(INDEXES))
@@ -880,6 +888,12 @@ def build_overview(days: int) -> dict:
         latest = next((n for n in items_all if s in n["symbols"]), None)
         wl.append(dict(m or {"sym": s, "name": name_of(s)}, **(leans.get(s) or {"score": None, "why": []}),
                        latest=latest, fund=is_fund(s)))
+    for s in load_watch():                                   # watched coins (2026-12-03)
+        if s in COINS:
+            try:
+                wl.append(coin_row(s, days))
+            except Exception:
+                wl.append({"sym": s, "name": COINS[s]["name"], "crypto": True, "score": None, "why": []})
 
     ed = earnings_now()
     today = datetime.now(NY).date()
@@ -904,7 +918,7 @@ def build_overview(days: int) -> dict:
 @priority(1.5)
 def moves(symbols: str, days: int = 7):
     """Expected move over the window for each symbol (from ~1-month implied volatility)."""
-    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:80]
+    syms = [s.strip().upper() for s in symbols.split(",") if s.strip() and s.strip().upper() not in COINS][:80]
     bars = daily_bars(syms)
     k = SESSIONS.get(days, 5)
 
@@ -952,20 +966,21 @@ def get_watch():
 @app.get("/api/watchlist/names")
 def watch_names():
     """The watchlist with company names, for the stock page's watchlist panel (2026-12-01)."""
-    return [{"sym": x, "name": name_of(x)} for x in load_watch()]
+    return [{"sym": x, "name": COINS[x]["name"] if x in COINS else name_of(x)} for x in load_watch()]
 
 
 @app.post("/api/watchlist/{sym}")
 def add_watch(sym: str):
     sym = sym.strip().upper()
-    if sym not in assets():
+    if sym not in assets() and sym not in COINS:
         raise HTTPException(404, f"{sym} isn't a US-listed stock or fund that Alpaca knows.")
     w = load_watch()
     if sym not in w:
         w.append(sym)
         save_watch(w)
         forget_overviews()
-        pool.submit(add_earnings, sym)
+        if sym not in COINS:
+            pool.submit(add_earnings, sym)
     return w
 
 
@@ -1000,7 +1015,10 @@ def search(q: str):
     exact = [s for s in a if s == q]
     pre = sorted([s for s in a if s.startswith(q) and s != q], key=len)[:6]
     byname = [s for s, v in a.items() if q in v["name"].upper() and s not in pre and s not in exact][:6]
-    return [{"sym": s, "name": a[s]["name"]} for s in (exact + pre + byname)[:10]]
+    coins = [k for k, c in COINS.items() if q in (k, c["short"]) or c["short"].startswith(q) or c["name"].upper().startswith(q)
+             or (len(q) >= 3 and q in c["name"].upper())]                   # coins first (2026-12-03)
+    found = [{"sym": k, "label": COINS[k]["short"], "name": COINS[k]["name"] + " · crypto"} for k in coins]
+    return found + [{"sym": s, "name": a[s]["name"]} for s in (exact + pre + byname)[:10 - len(found)]]
 
 
 @app.get("/api/stock/{sym}")
@@ -1347,7 +1365,7 @@ def unusual_scan() -> dict:
     BG.set(True)
     hit = cache.d.get(("overview", 1))
     movers = [m["sym"] for m in (hit[1].get("gainers", [])[:8] + hit[1].get("losers", [])[:8])] if hit else []
-    names = [s for s in dict.fromkeys(load_watch() + INDEXES + POPULAR + movers)]
+    names = [s for s in dict.fromkeys(load_watch_stocks() + INDEXES + POPULAR + movers)]
     px = prices.prices(names)
     rows, done = [], 0
     for s in names:
@@ -2665,6 +2683,8 @@ def _save_profiles() -> None:
 
 
 def yahoo_sym(sym: str) -> str:
+    if sym in COINS:
+        return COINS[sym]["yahoo"]
     return sym if sym.endswith((".TO", ".V", ".CN", ".NE")) else sym.replace(".", "-")
 
 
@@ -2863,8 +2883,9 @@ live.start()
 
 @app.get("/api/live")
 def live_feed(scope: str = "top", after: int = 0, cv: int = -1):
-    """Headlines newer than `after` for one filter (top / us / ca / watch / all), with today's change per ticker."""
-    v = live.view(scope if scope in ("top", "us", "ca", "watch", "all") else "top", max(0, after))
+    """Headlines newer than `after` for one filter (top / us / ca / crypto / watch / all), with today's change per ticker
+    (a coin's over 24 hours)."""
+    v = live.view(scope if scope in ("top", "us", "ca", "crypto", "watch", "all") else "top", max(0, after))
     keys = set(v.pop("keys"))
     if after == 0 or cv != v["cv"]:
         v["chg"] = live.q.values(keys)
@@ -2937,6 +2958,230 @@ def session_now() -> str:
     return session_at(datetime.now(NY), {d for d, _ in calendar()}, bool(clock().get("is_open")))
 
 
+# ----------------------------------------------------------------------------- crypto (2026-12-03)
+# Bitcoin, Ether and Solana for watching (dashboard/crypto.py): live prices, intraday bars and the order book from
+# Alpaca's crypto data (free, real time, around the clock), daily history from Yahoo Finance (the whole market: Alpaca's
+# own daily highs and lows can be far off), headlines from Yahoo. No buy/sell signal.
+# window -> bars for the change, range and mini chart, keeping every Nth. Alpaca pages its hourly crypto bars about a week
+# at a time (92 days of them took 39 requests, 2026-12-03), so windows of 30 days and more use the daily history.
+CRYPTO_SRC = {1: ("5m", 3), 7: ("1h", 1), 30: ("1d", 1), 90: ("1d", 1), 365: ("1d", 1)}
+CRYPTO_INTRA = {"1D": ("5Min", 1), "5D": ("30Min", 5), "1M": ("1Hour", 31)}   # chart range -> Alpaca's bars, days back
+CRYPTO_LONG = {"6M": 183, "1Y": 366, "5Y": 5 * 366}                             # chart range -> days of daily history
+
+
+def crypto_last() -> dict:
+    return cache.get(("c_last",), 2, lambda: crypto.latest(api.get, list(COINS)))
+
+
+def _crypto_yahoo() -> dict:
+    try:
+        rows, vol = crypto.yahoo_daily(list(COINS))
+    except Exception:
+        rows, vol = {}, {}
+    return {"rows": rows, "vol": vol, "at": time.time()}
+
+
+def crypto_yahoo() -> dict:
+    """Yahoo Finance's daily bars per coin (from 2014) and its 24-hour dollar volume, read every half hour. If a coin is
+    missing, Yahoo is asked again after two minutes; until then that coin falls back on Alpaca's daily bars."""
+    y = cache.get(("c_yahoo",), 1800, _crypto_yahoo)
+    if len(y["rows"]) < len(COINS) and time.time() - y["at"] > 120:
+        y = cache.get(("c_yahoo",), 120, _crypto_yahoo)
+    return y
+
+
+def clipped(bars: dict) -> dict:
+    """Alpaca's intraday bars with each finished day's wicks held to that day's market-wide range (Yahoo's daily bars)."""
+    y = crypto_yahoo()
+    return {k: crypto.clip(rows, crypto.day_ranges((y["rows"].get(k) or [])[-45:], y["at"])) for k, rows in bars.items()}
+
+
+def crypto_5min() -> dict:
+    """The last 26 hours of 5-minute bars per coin: the 24-hour change and range, the 1-day mini chart."""
+    return cache.get(("c_5m",), 60, lambda: clipped(crypto.bars(api.get, list(COINS), "5Min", datetime.now(timezone.utc) - timedelta(hours=26))))
+
+
+def crypto_hourly() -> dict:
+    """The last 8 days of hourly bars per coin: the 7-day window."""
+    return cache.get(("c_1h",), 300, lambda: clipped(crypto.bars(api.get, list(COINS), "1Hour", datetime.now(timezone.utc) - timedelta(days=8))))
+
+
+def crypto_daily() -> dict:
+    """Daily bars per coin: Yahoo's history, or Alpaca's (from 2021) for a coin Yahoo didn't return, with today (and any
+    day Yahoo hadn't finished when it was read) brought up to date from Alpaca's 5-minute bars. So the 24-hour range
+    always sits inside the 30-day, 52-week and all-time figures."""
+    y = crypto_yahoo()
+    rows = y["rows"]
+    if not all(rows.get(k) for k in COINS):
+        alp = cache.get(("c_1d",), 3600, lambda: crypto.bars(api.get, list(COINS), "1Day", datetime(2021, 1, 1, tzinfo=timezone.utc)))
+        rows = {k: rows.get(k) or alp.get(k) or [] for k in COINS}
+    m5 = crypto_5min()
+    return {k: crypto.catch_up(v, m5.get(k) or [], y["at"]) for k, v in rows.items()}
+
+
+def hist_src(key: str) -> str:
+    """Where a coin's daily history comes from right now: "yahoo", or "alpaca" when Yahoo didn't return it."""
+    return "yahoo" if crypto_yahoo()["rows"].get(key) else "alpaca"
+
+
+def coin_key(key: str) -> str:
+    k = key.strip().upper()
+    k = BY_SHORT.get(k, k)
+    if k not in COINS:
+        raise HTTPException(404, f"Unknown coin {key}")
+    return k
+
+
+def coin_row(key: str, days: int) -> dict:
+    """A coin's price, its change over 24 hours and over the window, the window's range and mini chart, and its latest
+    headline. Crypto windows are calendar days: it trades around the clock."""
+    c, now = COINS[key], time.time()
+    p, t = crypto_last().get(key, (None, None))
+    src, step = CRYPTO_SRC.get(days, ("1h", 1))
+    rows = {"5m": crypto_5min, "1h": crypto_hourly, "1d": crypto_daily}[src]().get(key) or []
+    ref = crypto.price_at(rows, now - days * 86400)
+    ref24 = crypto.price_at(crypto_5min().get(key) or [], now - 86400)
+    win = [r for r in rows if crypto.ts(r["t"]) >= now - days * 86400]
+    extra = [p] if p else []
+    news = [n for n in yahoo_cached(key) if key in (n.get("symbols") or [])]
+    top = max(news, key=lambda n: n.get("created_at") or "", default=None)
+    return {"sym": key, "short": c["short"], "name": c["name"], "price": p, "t": t, "crypto": True,
+            "chg": (p / ref - 1) if p and ref else None, "chg24h": (p / ref24 - 1) if p and ref24 else None,
+            "hi": max([float(r["h"]) for r in win] + extra, default=None), "lo": min([float(r["l"]) for r in win] + extra, default=None),
+            "spark": [float(r["c"]) for r in win][::step] + extra,
+            "latest": {"headline": top["headline"], "url": top["url"], "time": top["created_at"]} if top else None,
+            "score": None, "why": [], "fund": False}
+
+
+def crypto_quotes(keys: list[str]) -> dict:
+    """Live coin prices for /api/quotes: the latest price (the bid/ask midpoint) against the price 24 hours earlier."""
+    if not keys:
+        return {}
+    last, hist, now, out = crypto_last(), crypto_5min(), time.time(), {}
+    for k in keys:
+        if k in last:
+            p, t = last[k]
+            ref = crypto.price_at(hist.get(k) or [], now - 86400)
+            out[k] = {"p": p, "t": t, "src": "crypto", "prev": ref, "ext": False, "chg": (p / ref - 1) if ref else None}
+    return out
+
+
+def coin_news(keys: list[str], days: int) -> list[dict]:
+    """The coins' Yahoo headlines over the window, tagged and toned like the stock headlines."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    known, out = assets(), []
+    for n in merge_news(*[yahoo_cached(k) for k in keys]):
+        if (n.get("created_at") or "") < since or not any(k in (n.get("symbols") or []) for k in keys):
+            continue
+        c = classify(n)
+        c["symbols"] = [s for s in c.get("symbols") or [] if s in COINS or s in known]
+        c["source"], c["via"], c["video"] = n.get("source"), "Yahoo", bool(n.get("video"))
+        out.append(c)
+    return out
+
+
+@app.get("/crypto/{short}")
+def crypto_page(short: str):
+    return FileResponse(STATIC / "crypto.html")
+
+
+@app.get("/api/crypto/overview")
+@crit
+def crypto_overview(days: int = 7):
+    """The main page's crypto mode: each coin's price, 24-hour and window change, range and mini chart, and the coins'
+    headlines over the window."""
+    if days not in SESSIONS:
+        days = 7
+    watched = set(load_watch())
+    feed = coin_news(list(COINS), days)
+    return {"days": days, "updated": datetime.now(NY).isoformat(),
+            "coins": [dict(coin_row(k, days), watched=k in watched) for k in COINS],
+            "feed": feed[:300], "oldest": min((n["time"] for n in feed if n.get("time")), default=None)}
+
+
+@app.get("/api/crypto/coin/{key}")
+@crit
+def crypto_coin(key: str, days: int = 7):
+    """A coin page's main numbers: price, 24-hour and window change, the 24-hour and 52-week ranges, the highest price
+    in the daily history (`hist`: "yahoo" from 2014, or "alpaca" from 2021 when Yahoo didn't answer), the 24-hour volume
+    on Alpaca's venue (vol24 in coins, dvol24 in dollars) and the whole market's in dollars (mvol24, from Yahoo)."""
+    key = coin_key(key)
+    if days not in SESSIONS:
+        days = 7
+    row, now = coin_row(key, days), time.time()
+    day = [r for r in crypto_5min().get(key) or [] if crypto.ts(r["t"]) >= now - 86400]
+    daily = crypto_daily().get(key) or []
+    yr = [r for r in daily if crypto.ts(r["t"]) >= now - 365 * 86400]
+    p = row["price"]
+    extra = [p] if p else []
+    hi52 = max(yr, key=lambda r: float(r["h"]), default=None)
+    lo52 = min(yr, key=lambda r: float(r["l"]), default=None)
+    ath = max(daily, key=lambda r: float(r["h"]), default=None)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    hi52v, hi52d = (float(hi52["h"]), hi52["t"][:10]) if hi52 else (None, None)
+    lo52v, lo52d = (float(lo52["l"]), lo52["t"][:10]) if lo52 else (None, None)
+    athv, athd = (float(ath["h"]), ath["t"][:10]) if ath else (None, None)
+    if p and hi52v and p > hi52v:                            # the live price is past the history's last reading
+        hi52v, hi52d = p, today
+    if p and lo52v and p < lo52v:
+        lo52v, lo52d = p, today
+    if p and athv and p > athv:
+        athv, athd = p, today
+    return clean(dict(row, days=days, watched=key in load_watch(), hist=hist_src(key),
+                      hi24=max([float(r["h"]) for r in day] + extra, default=None), lo24=min([float(r["l"]) for r in day] + extra, default=None),
+                      vol24=sum(float(r["v"]) for r in day), dvol24=sum(float(r["v"]) * float(r.get("vw") or r["c"]) for r in day),
+                      mvol24=crypto_yahoo()["vol"].get(key),
+                      hi52=hi52v, hi52_date=hi52d, lo52=lo52v, lo52_date=lo52d, ath=athv, ath_date=athd,
+                      data_from=daily[0]["t"][:10] if daily else None))
+
+
+@app.get("/api/crypto/bars/{key}")
+@crit
+def crypto_bars(key: str, range: str = "1Y"):
+    """Chart bars: Alpaca's 5-minute bars for 1 day, 30-minute for 5 days and hourly for a month (wicks held to each
+    finished day's market-wide range; times read as New York time), then the daily history for 6 months and a year, by
+    the week for 5 years (UTC days). Volume is in dollars: Alpaca's venue for its bars (src "alpaca"), the whole market
+    for Yahoo's (src "yahoo")."""
+    key = coin_key(key)
+    intraday = range in CRYPTO_INTRA
+    if intraday:
+        tf, span = CRYPTO_INTRA[range]
+        rows = cache.get(("c_bars", key, range), 30 if range in ("1D", "5D") else 300,
+                         lambda: clipped(crypto.bars(api.get, [key], tf, datetime.now(timezone.utc) - timedelta(days=span))).get(key) or [])
+        src = "alpaca"
+    else:
+        since = (datetime.now(timezone.utc) - timedelta(days=CRYPTO_LONG.get(range, CRYPTO_LONG["1Y"]))).strftime("%Y-%m-%d")
+        rows, src = crypto_daily().get(key) or [], hist_src(key)
+        rows = [r for r in (crypto.weekly(rows) if range == "5Y" else rows) if r["t"][:10] >= since]
+    out = []
+    for r in rows:
+        t_ = pd.Timestamp(r["t"])
+        tv = int((t_.tz_convert(NY).tz_localize(None) - pd.Timestamp("1970-01-01")).total_seconds()) if intraday else t_.strftime("%Y-%m-%d")
+        vol = float(r["v"]) if src == "yahoo" else float(r["v"]) * float(r.get("vw") or r["c"])
+        out.append({"time": tv, "open": r["o"], "high": r["h"], "low": r["l"], "close": r["c"], "volume": vol})
+    return {"bars": out, "src": src}
+
+
+@app.get("/api/crypto/book/{key}")
+@crit
+def crypto_book(key: str):
+    """The best 15 bids and asks on Alpaca's crypto venue, with the spread."""
+    key = coin_key(key)
+    b = cache.get(("c_book", key), 2, lambda: crypto.orderbook(api.get, key, 15))
+    bb, ba = (b["bids"][0][0] if b["bids"] else None), (b["asks"][0][0] if b["asks"] else None)
+    return dict(b, sym=key, spread=(ba - bb) if bb and ba else None, mid=(ba + bb) / 2 if bb and ba else None)
+
+
+@app.get("/api/crypto/news/{key}")
+def crypto_news(key: str, days: int = 7):
+    key = coin_key(key)
+    if days not in SESSIONS:
+        days = 7
+    items = coin_news([key], days)
+    return {"sym": key, "days": days, "items": items, "total": len(items),
+            "oldest": min((n["time"] for n in items if n.get("time")), default=None)}
+
+
 @app.get("/api/quotes")
 @crit
 def quotes(symbols: str = "", more: str = "", focus: str = ""):
@@ -2946,6 +3191,7 @@ def quotes(symbols: str = "", more: str = "", focus: str = ""):
     watchlist), then `more`; at most 30 are streamed."""
     def parse(x):
         return [s.strip().upper() for s in x.split(",") if s.strip()][:80]
+    coins = [s for s in dict.fromkeys(parse(focus)[:3] + parse(symbols) + parse(more)) if s in COINS]   # coins: 2026-12-03
     known = assets()                                         # an unknown symbol must not reach the IEX stream's subscription
     f, a, b = ([s for s in xs if s in known] for xs in (parse(focus)[:3], parse(symbols), parse(more)))
     prices.need(f, 0)
@@ -2963,13 +3209,14 @@ def quotes(symbols: str = "", more: str = "", focus: str = ""):
         prev = pc.get(s)
         out[s] = {"p": q["p"], "t": q.get("t"), "src": q["src"], "prev": prev, "ext": ext,
                   "chg": (q["p"] / prev - 1) if prev else None}
+    out.update(crypto_quotes(coins))
     return {"q": out, "session": session_now(), "stream": prices.status.get("state"),
             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def prewarm_watchlist(loop: int) -> None:
     """Make a watchlist stock's page open at once: build its slow cards ahead, three stocks a minute."""
-    w = load_watch()
+    w = load_watch_stocks()
     if not w:
         return
     for s in dict.fromkeys(w[(loop * 3 + k) % len(w)] for k in range(3)):
@@ -2988,7 +3235,7 @@ def yahoo_live() -> None:
     if hit:
         syms += [m["sym"] for m in hit[1].get("gainers", [])[:8] + hit[1].get("losers", [])[:8]]
     got = []
-    for s in list(dict.fromkeys(syms))[:30]:
+    for s in list(dict.fromkeys(list(COINS) + syms))[:33]:          # the coins always: the live news Crypto filter
         got += yahoo_cached(s)
     if got:
         live.add_items(got)
@@ -3014,7 +3261,7 @@ def keep_warm():
             try:
                 ov = refresh(("overview", d), 8 * 60, lambda d=d: build_overview(d), f"overview_{d}.json")
                 for part in ("watch", "up", "down", "gainers", "losers"):
-                    syms |= {m["sym"] for m in ov.get(part, []) if m.get("sym")}
+                    syms |= {m["sym"] for m in ov.get(part, []) if m.get("sym") and m["sym"] not in COINS}
             except Exception:
                 pass
         try:
@@ -3032,18 +3279,13 @@ def keep_warm():
             prewarm_watchlist(loop)
         except Exception:
             pass
-        if loop % 2 == 0:
-            try:
-                yahoo_live()
-            except Exception:
-                pass
         try:
             if unusual_due():
                 start_unusual_scan()
         except Exception:
             pass
         try:                                                  # company summaries: main page first, then the live-news names
-            warm_profiles(sorted(syms | set(load_watch())), 25)
+            warm_profiles(sorted(syms | set(load_watch_stocks())), 25)
             u = live.u
             warm_profiles(sorted(u.us_top | u.ca_us) + sorted(yahoo_symbol("TSX", s) for s in u.tsx if s not in u.us_of), 25)
         except Exception:
@@ -3052,3 +3294,20 @@ def keep_warm():
 
 
 threading.Thread(target=keep_warm, daemon=True).start()
+
+
+def yahoo_live_loop():
+    """Yahoo's stories into the live news panel every 3 minutes while the dashboard is in use. Its own thread since
+    2026-12-03 (it was every other round of keep_warm), so the watchlist's and the coins' stories show soon after a start."""
+    BG.set(True)
+    time.sleep(5)
+    while True:
+        if time.time() - LAST_USE[0] <= 20 * 60:
+            try:
+                yahoo_live()
+            except Exception:
+                pass
+        time.sleep(180)
+
+
+threading.Thread(target=yahoo_live_loop, daemon=True).start()
