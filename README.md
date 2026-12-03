@@ -231,6 +231,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 **How headlines are processed:**
 - **Merging:** Benzinga, Yahoo and Nasdaq stories are merged, and repeats are removed by matching the headline text. Broken characters are fixed, and Nasdaq's relative times ("5 hours ago") become approximate times.
 - **Tagging:** each headline gets a category: deal, legal, leadership, analyst, results, rules, other.
+- **Per stock:** a stock page shows only stories tagged with that stock (or naming it, when a source gives no tags); Nasdaq's general-news fallback is turned off, so a thinly covered stock shows its own few stories rather than market news.
 - **Tickers:** only US-listed stocks and funds become links. Market indexes that Yahoo tags (^GSPC, ^IXIC and others) show by name and open the fund that tracks them (SPY, QQQ, DIA, IWM); private companies (.PVT), foreign listings and crypto tags are dropped.
 - **Tone:** each headline gets a positive or negative tone from its wording (`dashboard/signals.py`).
 - **Lean score:** the tone over the window (up to ±2) plus analyst upgrades, downgrades and price-target changes (up to ±2), from −4 to +4. Benzinga tags analyst headlines with the broker's ticker too, so those tickers are removed.

@@ -849,8 +849,8 @@ def build_overview(days: int) -> dict:
     since_s = w["since"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     newest = max(0, NEWS_SLICES.get(days, (5, 0))[0] - 1)
     extra = []
-    for got in io_pool.map(lambda s: yahoo_cached(s), extra_syms):
-        extra += [dict(x, _slice=newest) for x in got if (x.get("created_at") or "") >= since_s]
+    for s, got in zip(extra_syms, io_pool.map(lambda s: yahoo_cached(s), extra_syms)):     # stories tagged with the stock
+        extra += [dict(x, _slice=newest) for x in got if (x.get("created_at") or "") >= since_s and s in (x.get("symbols") or [])]
     have = {re.sub(r"[^a-z0-9]+", " ", n["headline"].lower()).strip()[:80] for n in items}
     items_all = items + [dict(classify(x), source=x.get("source")) for x in merge_news(extra)
                          if re.sub(r"[^a-z0-9]+", " ", x["headline"].lower()).strip()[:80] not in have]
@@ -1441,6 +1441,9 @@ def stock_news(sym: str, days: int = 30):
     for n in merge_news(*got):
         if (n.get("created_at") or "") < since_s:
             continue
+        tags = n.get("symbols") or []                        # only stories about this stock (2026-12-02): tagged with it, or
+        if sym not in tags and (tags or not re.search(rf"\b{re.escape(sym)}\b", n.get("headline") or "")):
+            continue                                         # naming it when the source gave no tags
         if fund and not re.search(rf"\b{re.escape(sym)}\b|\bETF\b|\bfund\b", n["headline"], re.I):
             continue                                         # fund tickers collide with foreign listings (QQQ = Questcorp Mining)
         c = classify(n)

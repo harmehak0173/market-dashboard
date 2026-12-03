@@ -48,9 +48,11 @@ def yahoo_news(ysym: str, count: int = 100) -> list[dict]:
 
 
 def nasdaq_news(sym: str, limit: int = 50) -> list[dict]:
-    """Nasdaq.com's latest articles tagged with the symbol. Nasdaq gives only "5 hours ago", so times are approximate."""
+    """Nasdaq.com's latest articles tagged with the symbol. Nasdaq gives only "5 hours ago", so times are approximate.
+    fallback=false (2026-12-02): with true, a thinly covered stock got Nasdaq's general news instead (JEM: 50 articles,
+    none about JEM; with false, 4, all tagged JEM)."""
     r = requests.get("https://api.nasdaq.com/api/news/topic/articlebysymbol",
-                     params={"q": f"{sym.lower()}|stocks", "offset": 0, "limit": limit, "fallback": "true"},
+                     params={"q": f"{sym.lower()}|stocks", "offset": 0, "limit": limit, "fallback": "false"},
                      headers=NASDAQ_UA, timeout=20)
     r.raise_for_status()
     rows = (((r.json() or {}).get("data") or {}).get("rows")) or []
