@@ -186,7 +186,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 | Card | What it shows |
 |---|---|
 | Header | Price (live), change over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button |
-| Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Pre/after hours:** 4 am – 8 pm, drawn lighter. **Indicators:** 50/200-day averages, volume and a current-price line. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
+| Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Extended hours:** overnight (8 pm – 4 am ET), pre-market and after hours, drawn lighter; each intraday day runs 8 pm to 8 pm, as the exchanges count it from 6 Dec 2026. Overnight bars come from Blue Ocean (an overnight venue), and from all exchanges once Alpaca's full-market bars carry the overnight session. **Indicators:** 50/200-day averages, volume and a current-price line. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
 | Watchlist | Your watchlist with live prices, beside the chart |
 | Market details | **Market:** open, live IEX bid/ask/last sale with sizes, high, low, volume, average volume, previous close, 52-week high/low, exchange. **Financials:** market cap and P/E at today's price, forward P/E, EPS, dividend yield, beta, revenue, profit margin. Funds show family, assets, expense ratio and yield instead. **Earnings chart:** the last 8 reports' EPS against estimates (beats green, misses red, the next estimate hollow), or quarterly revenue. |
 | Tiles | Change over 1D, 1W, 1M, 3M, YTD and 1Y; 52-week range; 50/200-day averages; dollar volume; expected move; implied volatility; next earnings date |
@@ -253,7 +253,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
   - it prepares three watchlist stock pages a minute and refreshes the insider lists;
   - it scans for unusual options every 20 minutes while the market is open;
   - it pauses when nobody has used the page for 20 minutes, and the server stops after 6 hours without use.
-- **Live prices in the browser:** prices update every 2 seconds while stocks trade (pre-market and after hours included), every 20 seconds when the market is closed and every 30 seconds in a background tab. Polling stops after 2 hours hidden.
+- **Live prices in the browser:** prices update every 2 seconds from 4 am to 8 pm ET, every 20 seconds overnight (those prices run ~15 minutes late) and when the market is closed and every 30 seconds in a background tab. Polling stops after 2 hours hidden.
 - **Front end:** plain JavaScript and CSS, no build step. Charts use TradingView Lightweight Charts 4.2.0 (included); other charts are hand-drawn SVG. The fonts are IBM Plex Sans and Plex Mono. The colours are neutral greys with TradingView's up/down colours, checked for colour-blind readers and contrast.
 
 ### API
@@ -388,6 +388,8 @@ Some cards cite research from a separate workspace whose scripts aren't in this 
 Without these files, the cards still work but leave out those comparisons.
 
 ## Limitations
+
+- **23-hour trading:** from 6 Dec 2026 the exchanges trade Sunday 9 pm to Friday 8 pm ET, pausing 8–9 pm each weeknight. The dashboard names the evening pause and the overnight session, counts the overnight session toward the next trading day (so the day's change is measured from that day's 4 pm close) and keeps the buy/sell signal on finished regular sessions.
 
 - **Real-time prices** come from IEX, a single exchange. The full market tape and the overnight session are about 15 minutes behind on Alpaca's free plan, so outside regular hours the price shown can be that late. Before 9:30 am and after 4 pm ET, IEX's bid and ask can be stale or far apart.
 - **Option prices** come from Alpaca's free indicative feed: close to, but not exactly, the exchanges' quotes.

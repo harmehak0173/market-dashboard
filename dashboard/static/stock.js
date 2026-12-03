@@ -42,7 +42,7 @@ const isIntra = () => S.range === '1D' || S.range === '5D';
 const tfOf = r => (TF_OPTS[r] || []).some(x => x[0] === S.tf[r]) ? S.tf[r] : TF_DEF[r];
 function barWords() {
   if (!isIntra()) return S.range === '5Y' ? 'weekly bars' : 'daily bars';
-  return TF_OPTS[S.range].find(x => x[0] === tfOf(S.range))[1].replace(' ', '-') + ' bars' + (S.ext ? ', with pre-market and after hours' : '');
+  return TF_OPTS[S.range].find(x => x[0] === tfOf(S.range))[1].replace(' ', '-') + ' bars' + (S.ext ? ', with overnight, pre-market and after-hours trading' : '');
 }
 function drawTfButtons() {
   const r = S.range, intra = isIntra();
@@ -51,8 +51,8 @@ function drawTfButtons() {
     : `<button class="on" disabled title="${r === '5Y' ? 'The 5-year chart uses weekly bars' : 'Daily bars: choose 1D or 5D for shorter ones'}">${r === '5Y' ? '1 week' : '1 day'}</button>`;
   $('extBtn').disabled = !intra;
   $('extBtn').classList.toggle('on', S.ext && intra);
-  $('extBtn').title = intra ? 'Show pre-market (4:00-9:30 am) and after-hours (4:00-8:00 pm ET) trading, drawn lighter'
-    : 'Pre-market and after-hours trading: on the 1D and 5D charts';
+  $('extBtn').title = intra ? 'Show trading outside 9:30 am - 4 pm ET, drawn lighter: overnight (8 pm - 4 am), pre-market (4-9:30 am) and after hours (4-8 pm)'
+    : 'Overnight, pre-market and after-hours trading: on the 1D and 5D charts';
 }
 $('tfSel').onclick = e => { const b = e.target.closest('button[data-tf]'); if (!b) return; S.tf[S.range] = b.dataset.tf; lsSaveJSON('tf', S.tf); loadChart(); };
 $('extBtn').onclick = () => { S.ext = !S.ext; localStorageSet('ext', S.ext ? '1' : '0'); loadChart(); };
@@ -126,7 +126,7 @@ function drawIndicators() {
   candles.applyOptions({priceLineVisible: !!S.ind.last});
   const seg = [];
   if (S.ind.ma && !intraday) seg.push(`<span style="color:var(--ind-ma50)">━</span> ${weekly ? '10-week' : '50-day'} average <span style="color:var(--ind-ma200)">┅</span> ${weekly ? '40-week' : '200-day'} average`);
-  if (vis.some(r => r.x)) seg.push('lighter bars: pre-market and after hours');
+  if (vis.some(r => r.x)) seg.push('lighter bars: outside 9:30 am – 4 pm' + (vis.some(r => r.o) ? ' (overnight bars from Blue Ocean, one of the overnight venues)' : ''));
   const iex = rows.some(r => r.iex);
   seg.push('prices adjusted for splits and dividends' + (iex ? ' · the latest ~15 minutes are real-time IEX bars (lighter volume: IEX trades only)' : '')
     + (lqLive() ? ' · last price live' : ''));
@@ -353,7 +353,7 @@ function liveCandle(q) {
   if (t < last.time) return;
   if (t === last.time) Object.assign(last, {high: Math.max(last.high, q.p), low: Math.min(last.low, q.p), close: q.p});
   else {
-    if (intraday && Math.floor(t / 86400) !== Math.floor(last.time / 86400)) return;   // a new day starts with the next load
+    if (intraday && Math.floor((t + 14400) / 86400) !== Math.floor((last.time + 14400) / 86400)) return;   // a new trading day (from 8 pm) starts with the next load
     last = {time: t, open: last.close, high: Math.max(last.close, q.p), low: Math.min(last.close, q.p), close: q.p, volume: 0, iex: 1};
     const m = Math.floor(t % 86400 / 60);
     if (intraday && !(m >= 570 && m < 960)) last.x = 1;
@@ -367,11 +367,11 @@ LQ.listeners.push(r => {
   liveCandle(q);
   const b = $('pxlive');
   if (b) {
-    const s = r.session, fresh = q.t && Date.now() - Date.parse(q.t) < 15 * 60e3, night = q.src === 'overnight';
-    b.textContent = night ? 'Overnight · ' + hmNY(q.t)
+    const s = r.session, fresh = q.t && Date.now() - Date.parse(q.t) < 15 * 60e3, night = q.src === 'overnight' || s === 'overnight';
+    b.textContent = s === 'pause' ? 'Evening pause' : night ? 'Overnight · ' + hmNY(q.t)
       : s === 'open' ? (fresh ? 'Live' : 'Last trade ' + hmNY(q.t))
       : s === 'pre' ? 'Pre-market' : s === 'post' ? 'After hours' : 'Closed';
-    b.className = 'livebadge ' + (night ? 'ext' : s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
+    b.className = 'livebadge ' + (night || s === 'pause' ? 'ext' : s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
   }
   if (!document.body.classList.contains('busy'))            // "Updating to 30 days…" stays until the new window is in
     $('status').textContent = `${SESSION_WORD[r.session] || ''} · ${SRC_WORD[q.src] || SRC_WORD.stream}`   // the badge shows the trade time
@@ -927,7 +927,7 @@ async function pollQuote() {
   if (!document.hidden) {
     try { S.q = await api('/api/quote/' + encodeURIComponent(SYM)); drawQuote(); } catch (e) {}
   }
-  qTimer = setTimeout(pollQuote, S.q && S.q.session && S.q.session !== 'closed' ? 3000 : 60000);
+  qTimer = setTimeout(pollQuote, S.q && ['open', 'pre', 'post'].includes(S.q.session) ? 3000 : 60000);   // IEX quotes only 4 am - 8 pm
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollQuote(); });
 

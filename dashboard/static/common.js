@@ -316,7 +316,8 @@ async function lqPoll() {
   } catch (e) { /* the next tick tries again */ } finally { LQ.busy = false; }
 }
 const lqLive = () => LQ.last && Date.now() - LQ.last < 30000;
-const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours', closed: 'Market closed'};
+const SESSION_WORD = {open: 'Market open', pre: 'Pre-market', post: 'After hours', pause: 'Evening pause', overnight: 'Overnight session',
+  closed: 'Market closed'};      // pause 8-9 pm and overnight 9 pm-4 am ET: 23/5 trading from 2026-12-06
 // Where a price came from (2026-12-01): IEX in real time, or a newer trade ~15 minutes late from every US exchange
 // ("sip") or the overnight session, 8 pm - 4 am ET ("overnight"). The server picks the newest of the three.
 const SRC_WORD = {stream: 'live price (IEX, real time)', snapshot: 'live price (IEX, real time)',
@@ -337,7 +338,7 @@ document.addEventListener('visibilitychange', () => {
   setInterval(() => {
     n++;
     if (document.hidden && Date.now() - (LQ.hiddenAt || Date.now()) > 2 * 3600e3) return;
-    const trading = LQ.session === null || LQ.session !== 'closed';
+    const trading = LQ.session === null || ['open', 'pre', 'post'].includes(LQ.session);   // overnight prices run ~15 min late
     const every = document.hidden ? 15 : trading ? 1 : 10;      // in 2-second ticks
     if (n % every === 0) lqPoll();
   }, 2000);

@@ -398,6 +398,7 @@ def _frame(rows: list) -> pd.DataFrame:
         return pd.DataFrame(columns=COLS)
     df = pd.DataFrame(rows)
     df["d"] = pd.to_datetime(df["t"]).dt.tz_convert(NY).dt.date
+    df = df[df["d"] <= datetime.now(NY).date()]          # never a next-day bar started by an overnight session
     return df.set_index("d")[COLS].astype(float)
 
 
@@ -1370,7 +1371,7 @@ def unusual_due() -> bool:
     hit = cache.d.get(("unusual",)) or _disk_load("unusual.json")
     age = time.time() - hit[0] if hit else 1e9
     s = session_now()
-    return (s == "open" and age > 20 * 60) or (s in ("post", "closed") and age > 6 * 3600)
+    return (s == "open" and age > 20 * 60) or (s in ("post", "pause", "overnight", "closed") and age > 6 * 3600)
 
 
 def start_unusual_scan() -> None:
@@ -1466,7 +1467,8 @@ TF_MIN = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "1Hour": 60}
 @crit
 def bars(sym: str, range: str = "1Y", tf: str = "", ext: int = 0):
     """Price bars for the chart. Intraday ranges take an interval (`tf`) and `ext=1` adds pre-market (from 4 am) and
-    after-hours (to 8 pm) trading (both added 2026-12-01)."""
+    after-hours (to 8 pm) trading (both added 2026-12-01), and since 2026-12-03 the overnight session (8 pm - 4 am),
+    with each intraday day running 8 pm to 8 pm."""
     sym = sym.strip().upper()
     now = datetime.now(timezone.utc) - timedelta(minutes=16)
     # 1M / 6M / 1Y share one daily series long enough for a 200-day average; the page zooms it
@@ -1493,21 +1495,44 @@ def bars(sym: str, range: str = "1Y", tf: str = "", ext: int = 0):
     if not rows:
         raise HTTPException(404, f"No prices for {sym}")
     stamped = [(pd.Timestamp(r["t"]).tz_convert(NY), r) for r in rows]
-    lo_min, hi_min = (240, 1200) if ext else (570, 960)          # 4:00-20:00 with pre/after hours, else 9:30-16:00
+    mins = lambda t_: t_.hour * 60 + t_.minute
+    tdate = lambda t_: (t_ + timedelta(hours=4)).date()      # a trading day runs 8 pm to 8 pm (the overnight session
+                                                             # belongs to the next day)
+    if intraday and ext:
+        # Overnight bars (2026-12-03): the SIP carries the exchanges' overnight session from 2026-12-06; Blue Ocean (an
+        # ATS: feed=boats, 15 minutes late on the free plan) trades it already and fills any 8 pm - 4 am bar the SIP lacks.
+        def load_boats():
+            js = api.get(f"{DATA}/v2/stocks/bars", {"symbols": sym, "timeframe": frame, "start": iso(now - timedelta(days=start)),
+                                                    "end": iso(now), "limit": 10000, "adjustment": "all", "feed": "boats"}) or {}
+            return (js.get("bars") or {}).get(sym, [])
+        try:
+            have = {t_ for t_, _ in stamped}
+            for r in cache.get(("boats", sym, range, frame), 120, load_boats):
+                tt = pd.Timestamp(r["t"]).tz_convert(NY)
+                if (mins(tt) >= 1200 or mins(tt) < 240) and tt not in have:
+                    stamped.append((tt, dict(r, boats=1)))
+            stamped.sort(key=lambda x: x[0])
+        except Exception:
+            pass
+    lo_min, hi_min = (240, 1200) if ext else (570, 960)          # IEX's hours with extended hours on, else 9:30-16:00
     warm = set()
     if intraday:
         step_min = TF_MIN.get(frame, 5)                      # keep bars that overlap the session (hourly bars start on the hour)
-        stamped = [(t_, r) for t_, r in stamped if lo_min < t_.hour * 60 + t_.minute + step_min and t_.hour * 60 + t_.minute < hi_min]
-        days_all = sorted({t_.date() for t_, _ in stamped})
+        if not ext:
+            stamped = [(t_, r) for t_, r in stamped if lo_min < mins(t_) + step_min and mins(t_) < hi_min]
+        days_all = sorted({tdate(t_) for t_, _ in stamped})
         n = 1 if range == "1D" else 5
-        keep = set(days_all[-n:])
-        warm = set(days_all[-n - 1:-n])                      # one session before, so EMAs start settled ("w")
-        stamped = [(t_, r) for t_, r in stamped if t_.date() in keep | warm]
+        keep = days_all[-n:]
+        if ext and range == "1D" and len(days_all) > 1 and not any(
+                tdate(t_) == days_all[-1] and 570 <= mins(t_) < 960 for t_, _ in stamped):
+            keep = days_all[-2:]                             # the new day is only overnight so far: show the day before too
+        warm = set(days_all[-len(keep) - 1:-len(keep)])      # one session before ("w", not drawn)
+        stamped = [(t_, r) for t_, r in stamped if tdate(t_) in set(keep) | warm]
         # The full-market bars stop ~16 minutes back (free plan); fill the gap with real-time IEX bars ("iex": partial
         # volume, IEX's own trades only).
         step = timedelta(minutes=TF_MIN.get(frame, 5))
         sip_end = (datetime.now(timezone.utc) - timedelta(minutes=16)).astimezone(NY)
-        stamped = [(t_, r) for t_, r in stamped if t_ + step <= sip_end or t_.date() in warm]
+        stamped = [(t_, r) for t_, r in stamped if t_ + step <= sip_end or tdate(t_) in warm]
         if stamped and stamped[-1][0].date() == datetime.now(NY).date():
             fill_from = stamped[-1][0] + step
 
@@ -1529,10 +1554,12 @@ def bars(sym: str, range: str = "1Y", tf: str = "", ext: int = 0):
         ts = int((t_.tz_localize(None) - pd.Timestamp("1970-01-01")).total_seconds())
         row = {"time": ts if intraday else t_.strftime("%Y-%m-%d"), "open": r["o"], "high": r["h"],
                "low": r["l"], "close": r["c"], "volume": r["v"]}
-        if t_.date() in warm:
+        if warm and tdate(t_) in warm:
             row["w"] = 1
         if r.get("iex"):
             row["iex"] = 1
+        if r.get("boats"):
+            row["o"] = 1                                     # an overnight bar from Blue Ocean
         if intraday and (t_.hour * 60 + t_.minute + TF_MIN.get(frame, 5) <= 570 or t_.hour * 60 + t_.minute >= 960):
             row["x"] = 1                                     # pre-market or after hours
         out.append(row)
@@ -2408,11 +2435,12 @@ def bounce_on(sig: pd.DataFrame, other: pd.Series, cost: float) -> dict:
 
 
 def completed(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop today's bar until it is final (the full-market feed runs ~16 minutes behind the 4 pm close)."""
+    """Only finished sessions: today's bar once it is final (the full-market feed runs ~16 minutes behind the 4 pm close),
+    and never a bar dated later (2026-12-03: from 2026-12-06 the overnight session belongs to the next trading day and
+    could start that day's bar at 9 pm)."""
     now = datetime.now(NY)
-    if len(df) and df.index[-1].date() == now.date() and now.time() < datetime.strptime("16:20", "%H:%M").time():
-        return df.iloc[:-1]
-    return df
+    last = now.date() if now.time() >= datetime.strptime("16:20", "%H:%M").time() else now.date() - timedelta(days=1)
+    return df[[d.date() <= last for d in df.index]] if len(df) else df
 
 
 def bounce_signal(sym: str, cost: float = 0.0002) -> dict:
@@ -2853,15 +2881,22 @@ prices = LivePrices(_keys(), api.get, lambda: time.time() - LAST_USE[0] < 600)  
 prices.start()
 
 
+def trading_day(now_ny: datetime, days: set) -> date:
+    """The trading day a trade now belongs to. It rolls over at 9 pm on a night before a trading day (2026-12-03; until
+    then it rolled over at 4 am): the overnight session belongs to the next day, so its prices compare with today's
+    4 pm close."""
+    nxt = now_ny.date() + timedelta(days=1)
+    return nxt if now_ny.hour >= 21 and nxt in days else now_ny.date()
+
+
 def prev_close_map(syms: list[str]) -> dict:
     """Official close of the session before the current one, from the full-market daily bars already in memory
     (missing symbols are fetched in the background, so a live quote never waits for them)."""
-    now_ny = datetime.now(NY)
-    today = now_ny.date()
-    sess = [d for d, _ in calendar() if d <= today]
+    days = [d for d, _ in calendar()]
+    sess = [d for d in days if d <= trading_day(datetime.now(NY), set(days))]
     if not sess:
         return {}
-    cur = sess[-1] if (sess[-1] < today or now_ny.hour >= 4) else sess[max(0, len(sess) - 2)]
+    cur = sess[-1]
     i = sess.index(cur)
     prev = sess[i - 1] if i > 0 else cur
     out, missing = {}, []
@@ -2880,17 +2915,26 @@ def prev_close_map(syms: list[str]) -> dict:
     return out
 
 
-def session_now() -> str:
-    ck, now_ny = clock(), datetime.now(NY)
-    if ck.get("is_open"):
+def session_at(now_ny: datetime, days: set, is_open: bool) -> str:
+    """open, pre (4-9:30 am), post (4-8 pm), pause (8-9 pm) or overnight (9 pm-4 am) on a night before a trading day, or
+    closed. From 2026-12-06 the exchanges trade 23 hours a day, Sunday 9 pm to Friday 8 pm ET, and the overnight session
+    belongs to the next trading day; before that only ATSs such as Blue Ocean traded overnight."""
+    if is_open:
         return "open"
-    trading = any(d == now_ny.date() for d, _ in calendar())
-    mins = now_ny.hour * 60 + now_ny.minute
-    if trading and 240 <= mins < 570:
+    today, mins = now_ny.date(), now_ny.hour * 60 + now_ny.minute
+    if today in days and 240 <= mins < 570:
         return "pre"
-    if trading and 960 <= mins < 1200:
+    if today in days and 960 <= mins < 1200:
         return "post"
+    if mins >= 1200 and today + timedelta(days=1) in days:
+        return "pause" if mins < 1260 else "overnight"
+    if mins < 240 and today in days:
+        return "overnight"
     return "closed"
+
+
+def session_now() -> str:
+    return session_at(datetime.now(NY), {d for d, _ in calendar()}, bool(clock().get("is_open")))
 
 
 @app.get("/api/quotes")
