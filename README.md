@@ -188,7 +188,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 
 | Card | What it shows |
 |---|---|
-| Header | Price (live), change over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button |
+| Header | Price (live), change over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button. When you scroll down, the top bar keeps the symbol, live price, change and session in view; click it to go back up. |
 | Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Extended hours:** overnight (8 pm – 4 am ET), pre-market and after hours, drawn lighter; each intraday day runs 8 pm to 8 pm, as the exchanges count it from 6 Dec 2026. Overnight bars come from Blue Ocean (an overnight venue), and from all exchanges once Alpaca's full-market bars carry the overnight session. **Indicators:** 50/200-day averages, volume and a current-price line. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
 | Watchlist | Your watchlist with live prices, beside the chart |
 | Market details | **Market:** open, live IEX bid/ask/last sale with sizes, high, low, volume, average volume, previous close, 52-week high/low, exchange. **Financials:** market cap and P/E at today's price, forward P/E, EPS, dividend yield, beta, revenue, profit margin. Funds show family, assets, expense ratio and yield instead. **Earnings chart:** the last 8 reports' EPS against estimates (beats green, misses red, the next estimate hollow), or quarterly revenue. |
@@ -231,7 +231,7 @@ The **Stocks / Crypto** switch at the top of the main page swaps the stock cards
 
 | Card | What it shows |
 |---|---|
-| Header | Live price (every 2 seconds), change over 24 hours and over the window, tabs for the other coins, a watchlist button |
+| Header | Live price (every 2 seconds), change over 24 hours and over the window, tabs for the other coins, a watchlist button. The top bar keeps the price in view when you scroll down. |
 | Price history | Candlesticks: 5-minute bars for 1 day, 30-minute for 5 days, hourly for a month, daily for 6 months and a year, weekly for 5 years. The last candle moves with the live price. |
 | Order book | The best 12 bids and asks on Alpaca's crypto venue, with sizes, values, the spread and the midpoint, every 3 seconds |
 | Key numbers | 24-hour range; change and range over the window; 52-week range; all-time high and how far below it the price is; 24-hour volume across the market and on Alpaca's venue |

@@ -274,6 +274,7 @@ async function loadInfo() {
   $('px').textContent = money(d.price); $('px').dataset.lp = d.sym; delete $('px').dataset.px;
   const ref = d.chg != null ? d.price / (1 + d.chg) : '';
   $('pxchg').innerHTML = `<span data-lw="${esc(d.sym)}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span> <span class="muted">over ${w}</span><span class="livebadge off" id="pxlive"></span>`;
+  topQuote(d.sym, d.price, `<span data-lw="${esc(d.sym)}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span><span class="tq-w">${Object.fromEntries(TFS)[d.days]}</span>`);
   setWatch(d.watched);
   const pos = d.hi52 > d.lo52 ? (d.price - d.lo52) / (d.hi52 - d.lo52) * 100 : 50;
   const k = (l, v, t) => `<div class="kpi"><div class="l">${t ? tipSpan(l, t) : esc(l)}</div><div class="v">${v}</div></div>`;
@@ -372,6 +373,7 @@ LQ.listeners.push(r => {
       : s === 'open' ? (fresh ? 'Live' : 'Last trade ' + hmNY(q.t))
       : s === 'pre' ? 'Pre-market' : s === 'post' ? 'After hours' : 'Closed';
     b.className = 'livebadge ' + (night || s === 'pause' ? 'ext' : s === 'open' ? '' : s === 'closed' ? 'off' : 'ext');
+    topBadge(b);
   }
   if (!document.body.classList.contains('busy'))            // "Updating to 30 days…" stays until the new window is in
     $('status').textContent = `${SESSION_WORD[r.session] || ''} · ${SRC_WORD[q.src] || SRC_WORD.stream}`   // the badge shows the trade time

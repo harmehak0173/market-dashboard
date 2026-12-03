@@ -161,6 +161,7 @@ function drawInfo() {
   $('pxchg').innerHTML = `<span data-lc="${KEY}" data-nd="2">${chg(d.chg24h, 2)}</span> <span class="muted">24 hours</span>`
     + (d.days > 1 ? ` &nbsp;<span data-lw="${KEY}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span> <span class="muted">over ${w}</span>` : '')
     + '<span class="livebadge" id="pxlive"></span>';
+  topQuote(KEY, d.price, `<span data-lc="${KEY}" data-nd="2">${chg(d.chg24h, 2)}</span><span class="tq-w">24h</span>`);
   setWatch(d.watched);
   const k = (l, v, t, extra = '') => `<div class="kpi"><div class="l">${tipSpan(l, t)}</div><div class="v">${v}</div>${extra}</div>`;
   const bar = (lo, hi) => `<div class="rangebar"><i style="left:${posIn(d.price, lo, hi).toFixed(1)}%"></i></div>`;
@@ -203,7 +204,7 @@ LQ.listeners.push(r => {
   liveCandle(q);
   const fresh = q.t && Date.now() - Date.parse(q.t) < 120e3;
   const b = $('pxlive');
-  if (b) { b.textContent = fresh ? 'Live' : 'As of ' + hmNY(q.t); b.className = 'livebadge' + (fresh ? '' : ' off'); }
+  if (b) { b.textContent = fresh ? 'Live' : 'As of ' + hmNY(q.t); b.className = 'livebadge' + (fresh ? '' : ' off'); topBadge(b); }
   if (!document.body.classList.contains('busy'))
     $('status').textContent = `Crypto trades around the clock · ${SRC_WORD.crypto} · ${etSec(q.t)} ET`;
   if (S.rows && !/live/.test($('legend').textContent)) drawLegend();

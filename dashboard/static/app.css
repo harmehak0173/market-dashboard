@@ -675,3 +675,14 @@ body.mode-crypto .stocks-only, body:not(.mode-crypto) .crypto-only { display: no
 .ob-mid { grid-template-columns: 1fr auto; padding: 6px 14px; margin: 2px 0; background: var(--panel2); color: var(--muted); font-size: 11.5px;
   border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 #bookCard > .card-b { min-height: 0; }
+
+/* ---- the price in the top bar (2026-12-03): stock and coin pages, once the header row scrolls under the bar ---- */
+.tq { display: none; align-items: center; gap: 8px; padding: 2px 0 2px 12px; border-left: 1px solid var(--line);
+  font-size: 13px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.tq b { font-weight: 600; }
+.tq .num { font-weight: 600; }
+.tq .tq-w { font-size: 11px; color: var(--muted); margin-left: -4px; }
+.tq .livebadge { margin-left: 0; }
+body.tq-on .tq { display: inline-flex; animation: tqin .16s ease-out; }
+body.tq-on .topbar .status { display: none; }
+@keyframes tqin { from { opacity: 0; transform: translateY(-2px); } }

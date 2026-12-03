@@ -350,6 +350,31 @@ document.addEventListener('visibilitychange', () => {
   }, 2000);
 })();
 
+// The price in the top bar (2026-12-03). On a stock or coin page, once the header row (symbol and price) scrolls under
+// the top bar, the bar shows the symbol, the live price, its change (`chgHtml`, with data-lw / data-lc so it moves with
+// the price) and the price badge, in place of the status line, which moves into the hover text. Click: back to the top.
+function topQuote(sym, price, chgHtml) {
+  const bar = document.querySelector('.topbar .in'), row = document.querySelector('.hero');
+  if (!bar || !row) return;
+  let el = document.getElementById('tq');
+  if (!el) {
+    el = document.createElement('a');
+    el.id = 'tq'; el.className = 'tq'; el.href = '#';
+    el.onclick = e => { e.preventDefault(); scrollTo({top: 0, behavior: 'smooth'}); };
+    el.onmouseenter = () => { const s = document.getElementById('status'); el.title = (s && s.textContent ? s.textContent + ' · ' : '') + 'click to go back to the top'; };
+    bar.querySelector('.brand').after(el);
+    const h = document.querySelector('.topbar').offsetHeight;   // hidden under the bar counts as scrolled away
+    new IntersectionObserver(([e]) => document.body.classList.toggle('tq-on', !e.isIntersecting && e.boundingClientRect.top < h),
+      {rootMargin: `-${h}px 0px 0px 0px`}).observe(row);
+  }
+  el.innerHTML = `<b>${esc(symLabel(sym))}</b><span class="num" data-lp="${esc(sym)}">${money(price)}</span>${chgHtml || ''}<span class="livebadge" id="tqb"></span>`;
+  lqApply(el);
+}
+function topBadge(b) {                                       // copy the header's price badge (Live, After hours ...) to the top bar
+  const t = document.getElementById('tqb');
+  if (t && b) { t.textContent = b.textContent; t.className = b.className; }
+}
+
 // the browser keeps the last copy of each page's data, so a page can draw at once (wrapped: storage can be blocked)
 function lsJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
 function lsSaveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
