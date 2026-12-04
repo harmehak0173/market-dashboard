@@ -3062,7 +3062,8 @@ def crypto_quotes(keys: list[str]) -> dict:
         if k in last:
             p, t = last[k]
             ref = crypto.price_at(hist.get(k) or [], now - 86400)
-            out[k] = {"p": p, "t": t, "src": "crypto", "prev": ref, "ext": False, "chg": (p / ref - 1) if ref else None}
+            out[k] = {"p": p, "t": t, "src": "crypto", "prev": ref, "ext": False, "chg": (p / ref - 1) if ref else None,
+                      "p24": ref}
     return out
 
 
@@ -3182,13 +3183,80 @@ def crypto_news(key: str, days: int = 7):
             "oldest": min((n["time"] for n in items if n.get("time")), default=None)}
 
 
+# ----------------------------------------------------------------------------- the price 24 hours ago (2026-12-04)
+# For the "24 hours" change on the watchlist and the stock page, like the coins' 24-hour change: the latest price against
+# the price 24 hours earlier, whatever the session (pre-market, after hours and overnight count).
+REF24: dict[str, tuple[datetime, float]] = {}                # symbol -> (the moment read for, price then)
+_ref24_busy: set[str] = set()
+_ref24_retry: dict[str, float] = {}                           # symbol -> earliest retry after a failed read
+_ref24_lock = threading.Lock()
+
+
+def ref24_cut() -> datetime:
+    """24 hours ago, on a 5-minute step (so readings repeat for 5 minutes)."""
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    return now - timedelta(hours=24, minutes=now.minute % 5)
+
+
+def load_ref24(syms: list[str], cut: datetime) -> None:
+    """Each symbol's price at `cut`: the close of the last 5-minute bar that ended by then, from every US exchange (SIP)
+    and, 8 pm - 4 am ET and at weekends, the overnight session (Blue Ocean); up to 4 days back for weekends and
+    holidays. Split-adjusted, so a split inside the 24 hours doesn't count as a move."""
+    try:
+        best: dict[str, tuple[str, float]] = {}
+        loc = cut.astimezone(NY)
+        mins = loc.hour * 60 + loc.minute
+        feeds = ["sip"] + (["boats"] if mins >= 20 * 60 or mins < 4 * 60 or loc.weekday() >= 5 else [])
+        for feed in feeds:
+            token = None
+            while True:
+                q = {"symbols": ",".join(syms), "timeframe": "5Min", "start": iso(cut - timedelta(days=4)),
+                     "end": iso(cut - timedelta(minutes=5)), "limit": 10000, "adjustment": "split", "feed": feed}
+                if token:
+                    q["page_token"] = token
+                js = api.get(f"{DATA}/v2/stocks/bars", q) or {}
+                for s, rows in (js.get("bars") or {}).items():
+                    if rows:
+                        r = max(rows, key=lambda x: x["t"])
+                        if s not in best or r["t"] > best[s][0]:
+                            best[s] = (r["t"], float(r["c"]))
+                token = js.get("next_page_token")
+                if not token:
+                    break
+        with _ref24_lock:
+            for s in syms:
+                if s in best:
+                    REF24[s] = (cut, best[s][1])
+    except Exception:
+        with _ref24_lock:
+            for s in syms:
+                _ref24_retry[s] = time.time() + 60
+    finally:
+        with _ref24_lock:
+            _ref24_busy.difference_update(syms)
+
+
+def ref24(syms: list[str]) -> dict:
+    """{symbol: price 24 hours ago}. Symbols read for an earlier moment are read again in the background; meanwhile a
+    reading up to 10 minutes old is used, so the 2-second price updates never wait for it."""
+    cut, now = ref24_cut(), time.time()
+    with _ref24_lock:
+        stale = [s for s in syms if (s not in REF24 or REF24[s][0] != cut) and s not in _ref24_busy
+                 and _ref24_retry.get(s, 0) <= now]
+        _ref24_busy.update(stale)
+        out = {s: REF24[s][1] for s in syms if s in REF24 and cut - REF24[s][0] <= timedelta(minutes=10)}
+    if stale:
+        pool.submit(load_ref24, stale, cut)
+    return out
+
+
 @app.get("/api/quotes")
 @crit
 def quotes(symbols: str = "", more: str = "", focus: str = ""):
     """Latest prices and the change since the previous official close. Each price is the newest trade among IEX in real
     time (src "stream"/"snapshot"), every US exchange ~15 minutes late ("sip") and the overnight session ~15 minutes late
     ("overnight"; 8 pm - 4 am ET). `focus` is streamed first (the open stock page), then `symbols` (index tiles,
-    watchlist), then `more`; at most 30 are streamed."""
+    watchlist), then `more`; at most 30 are streamed. `p24` is the price 24 hours earlier, for `focus` and `symbols`."""
     def parse(x):
         return [s.strip().upper() for s in x.split(",") if s.strip()][:80]
     coins = [s for s in dict.fromkeys(parse(focus)[:3] + parse(symbols) + parse(more)) if s in COINS]   # coins: 2026-12-03
@@ -3199,6 +3267,7 @@ def quotes(symbols: str = "", more: str = "", focus: str = ""):
     prices.need(b, 2)
     got = prices.prices(list(dict.fromkeys(f + a + b)))
     pc = prev_close_map(list(got))
+    p24 = ref24([s for s in dict.fromkeys(f + a) if s in got])    # the open stock page and the watchlist
     out = {}
     for s, q in got.items():
         try:                                                  # Alpaca's trade times have nanoseconds: pandas reads them
@@ -3208,7 +3277,7 @@ def quotes(symbols: str = "", more: str = "", focus: str = ""):
             ext = False
         prev = pc.get(s)
         out[s] = {"p": q["p"], "t": q.get("t"), "src": q["src"], "prev": prev, "ext": ext,
-                  "chg": (q["p"] / prev - 1) if prev else None}
+                  "chg": (q["p"] / prev - 1) if prev else None, "p24": p24.get(s)}
     out.update(crypto_quotes(coins))
     return {"q": out, "session": session_now(), "stream": prices.status.get("state"),
             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}

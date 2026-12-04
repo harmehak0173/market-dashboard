@@ -171,7 +171,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 |---|---|---|
 | Ticker tape | Watchlist stocks and the day's biggest movers with their live price and change | live |
 | Index tiles | SPY, QQQ, IWM and DIA with a mini chart of the window chosen at the top | live prices; charts on load |
-| Watchlist | Live price, change over the window (1D, 7D, 30D, 90D, 1Y), expected move from option prices, the lean score and the latest headline. Add a stock in the box; remove it with ×. | live prices; lists every 8 min |
+| Watchlist | Live price, change over the last 24 hours (pre-market, after-hours and overnight trades count), change over the window (1D, 7D, 30D, 90D, 1Y), expected move from option prices, the lean score and the latest headline. Add a stock in the box; remove it with ×. | live prices; lists every 8 min |
 | Live news | Every headline within seconds, filtered to Top stocks (S&P 100, Nasdaq-100, TSX 60, your watchlist and the day's movers), US, Canada, Crypto, Watchlist or All. Each item shows its tickers' moves today. | every 3 s |
 | Top gainers / losers | The biggest movers over the window among liquid stocks ($5+, $50M+ traded a day, funds left out), with their expected move and dollar volume | every 8 min |
 | Headlines | All headlines for the watchlist and the day's movers, filtered by category (deal, analyst, results…) and tone | every 8 min |
@@ -188,7 +188,7 @@ Every test included trading costs. Rules and pass marks were fixed before lookin
 
 | Card | What it shows |
 |---|---|
-| Header | Price (live), change over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button. When you scroll down, the top bar keeps the symbol, live price, change and session in view; click it to go back up. |
+| Header | Price (live), change over 24 hours and over the window, session (pre-market, open, after hours), a one-line description of the company with sector, headquarters, staff and website, and an add/remove watchlist button. When you scroll down, the top bar keeps the symbol, live price, change and session in view; click it to go back up. |
 | Price history | Candlesticks from 1 day to 5 years. **Intervals:** 1/5/15 minutes on 1D, 15/30/60 minutes on 5D. **Extended hours:** overnight (8 pm – 4 am ET), pre-market and after hours, drawn lighter; each intraday day runs 8 pm to 8 pm, as the exchanges count it from 6 Dec 2026. Overnight bars come from Blue Ocean (an overnight venue), and from all exchanges once Alpaca's full-market bars carry the overnight session. **Indicators:** 50/200-day averages, volume and a current-price line. **Drawing:** price lines and trend lines, kept per stock in your browser. The last candle moves with the live price. |
 | Watchlist | Your watchlist with live prices, beside the chart |
 | Market details | **Market:** open, live IEX bid/ask/last sale with sizes, high, low, volume, average volume, previous close, 52-week high/low, exchange. **Financials:** market cap and P/E at today's price, forward P/E, EPS, dividend yield, beta, revenue, profit margin. Funds show family, assets, expense ratio and yield instead. **Earnings chart:** the last 8 reports' EPS against estimates (beats green, misses red, the next estimate hollow), or quarterly revenue. |
@@ -294,7 +294,7 @@ Every card has its own endpoint, so cards load independently:
 | Endpoint | Returns |
 |---|---|
 | `GET /api/overview?days=N` | Main page lists: tiles, watchlist, movers, headlines, earnings, lean |
-| `GET /api/quotes?symbols=&more=&focus=` | Live prices and the session (open, pre, post, closed) |
+| `GET /api/quotes?symbols=&more=&focus=` | Live prices, the price 24 hours earlier and the session (open, pre, post, closed) |
 | `GET /api/live?scope=&after=` | Live news since a given item |
 | `GET /api/insiders?days=N` | Insider trades by stock and each filing |
 | `GET /api/unusual` | The latest unusual-options scan |

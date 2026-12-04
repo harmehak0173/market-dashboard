@@ -273,7 +273,8 @@ async function loadInfo() {
   $('sym').textContent = d.sym; $('name').textContent = d.name;
   $('px').textContent = money(d.price); $('px').dataset.lp = d.sym; delete $('px').dataset.px;
   const ref = d.chg != null ? d.price / (1 + d.chg) : '';
-  $('pxchg').innerHTML = `<span data-lw="${esc(d.sym)}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span> <span class="muted">over ${w}</span><span class="livebadge off" id="pxlive"></span>`;
+  $('pxchg').innerHTML = `<span data-l24="${esc(d.sym)}" data-nd="2"><span class="faint">—</span></span> <span class="muted">24 hours</span>`
+    + ` &nbsp;<span data-lw="${esc(d.sym)}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span> <span class="muted">over ${w}</span><span class="livebadge off" id="pxlive"></span>`;
   topQuote(d.sym, d.price, `<span data-lw="${esc(d.sym)}" data-ref="${ref}" data-nd="2">${chg(d.chg, 2)}</span><span class="tq-w">${Object.fromEntries(TFS)[d.days]}</span>`);
   setWatch(d.watched);
   const pos = d.hi52 > d.lo52 ? (d.price - d.lo52) / (d.hi52 - d.lo52) * 100 : 50;

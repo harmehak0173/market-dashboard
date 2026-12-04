@@ -307,6 +307,10 @@ function lqApply(root) {
   r.querySelectorAll('[data-lw]').forEach(el => {
     const q = LQ.data[el.dataset.lw], ref = +el.dataset.ref; if (q && ref > 0) el.innerHTML = chg(q.p / ref - 1, +(el.dataset.nd || 1));
   });
+  r.querySelectorAll('[data-l24]').forEach(el => {                // the change over the last 24 hours (2026-12-04)
+    const q = LQ.data[el.dataset.l24];
+    if (q && q.p24 > 0) { el.innerHTML = chg(q.p / q.p24 - 1, +(el.dataset.nd || 2)); el.dataset.v = q.p / q.p24 - 1; }
+  });
 }
 async function lqPoll() {
   const main = [...LQ.main], more = [...LQ.more].filter(s => !LQ.main.has(s));
@@ -386,6 +390,8 @@ const moneyness = r => r.otm >= 0 ? `${(r.otm * 100).toFixed(1)}% out of the mon
 // ---------------------------------------------------------------- plain-English explanations shown on hover (2026-12-01)
 // Any element with data-tip (and data-tip-h for a heading) opens the hover card above; tipSpan() makes a label with one.
 const TIPS = {
+  'watchT:24 hours': 'The latest price against the price 24 hours earlier, counting pre-market, after-hours and overnight trades. Over a weekend it compares with Friday evening\'s last trade.',
+  'coinT:24 hours': 'The latest price against the price 24 hours earlier. Coins trade around the clock.',
   'Unusual options activity': 'Option contracts trading far more than usual: volume at least twice the open interest, at least $500K of premium ($2M for index funds), 7 or more days to expiry and at most 5% in the money. Scanned about every 20 minutes while the market is open. Shown as information, not a tested signal: volume can\'t tell a buy from a sell.',
   'Stock': 'The company or fund whose options traded. Hover a ticker for what the company does.',
   'Contract': 'The option: its expiry date, its strike price, and call or put. A call is the right to buy 100 shares at the strike until expiry; a put is the right to sell 100 shares at the strike.',

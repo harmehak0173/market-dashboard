@@ -109,10 +109,11 @@ function drawAll() {
 
 function drawWatch() {
   const rows = S.d.watch;
-  if (!rows.length) { $('watchB').innerHTML = '<tr><td colspan="7" class="empty">Your watchlist is empty. Add a stock with the box above.</td></tr>'; return; }
+  if (!rows.length) { $('watchB').innerHTML = '<tr><td colspan="8" class="empty">Your watchlist is empty. Add a stock with the box above.</td></tr>'; return; }
   $('watchB').innerHTML = rows.map(m => `<tr>
     <td data-about="${esc(m.sym)}"><div class="sym">${symLink(m.sym)}</div><div class="nm">${esc(m.name)}</div></td>
     <td class="r num" data-v="${m.price ?? ''}" data-lp="${esc(m.sym)}">${money(m.price)}</td>
+    <td class="r" data-v="" data-l24="${esc(m.sym)}" data-nd="2"><span class="faint">—</span></td>
     <td class="r" data-v="${m.chg ?? ''}" data-lw="${esc(m.sym)}" data-ref="${refOf(m)}">${chg(m.chg)}</td>
     ${m.crypto ? '<td class="r"><span class="faint" title="Coins have no listed options here">—</span></td>'
       : `<td class="r" data-em="${esc(m.sym)}"><div class="skel" style="width:70px;margin:0 0 0 auto"></div></td>`}
